@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hAoKADZr2FQ9ragNWXe6DC39Oyi8rajpMiAxhvPxO8s='; style-src 'sha256-lqiaHOSQllpqWGHfRFX5vjbz6GbVKtIt+c+BfI6rgiw='; img-src 'none'; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personnel Access Wizard</title>
+<style>
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --text: #1b1f24; --muted: #555d68;
+  --border: #c9ced6; --accent: #0b5cad; --accent-text: #ffffff; --accent-soft: #e3eefa;
+  --danger: #a4161a; --danger-soft: #fbe9ea; --warn-bg: #fff4d6; --warn-text: #5c4300;
+  --focus: #ff9f1c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171b; --surface: #1d2127; --text: #e8eaed; --muted: #a9b0ba;
+    --border: #3a414b; --accent: #5aa2ec; --accent-text: #0b1420; --accent-soft: #1f3247;
+    --danger: #ff8a8f; --danger-soft: #3a1d20; --warn-bg: #3a3014; --warn-text: #f5dc93;
+    --focus: #ffb84d;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+.skip { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--accent-text); padding: 8px 12px; z-index: 10; }
+.skip:focus { left: 8px; top: 8px; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; margin: -1px; }
+#app { max-width: 1100px; margin: 0 auto; padding: 16px; }
+.app-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 12px; }
+.app-header h1 { font-size: 1.5rem; margin: 0; }
+.app-header .sub { margin: 0; color: var(--muted); }
+.badge { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: 0.85rem; }
+.stepper { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 16px; }
+.stepper li { flex: 1 1 160px; }
+.step-btn { width: 100%; text-align: left; display: flex; align-items: center; gap: 8px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: inherit; cursor: pointer; }
+.step-btn .num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); font-weight: 600; flex: none; }
+.step-btn[aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.step-btn[aria-current="step"] .num { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.step { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; }
+.step h2 { margin-top: 0; font-size: 1.25rem; }
+.step h2:focus { outline: none; }
+.card { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+.card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.notice { background: var(--warn-bg); color: var(--warn-text); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; }
+.span-all { grid-column: 1 / -1; }
+.field label, .field legend { display: block; font-weight: 600; margin-bottom: 4px; }
+.field .hint { display: block; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.req { color: var(--danger); }
+input[type="text"], input[type="search"], input[type="datetime-local"], select {
+  width: 100%; padding: 8px 10px; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 6px;
+}
+input[aria-invalid="true"], select[aria-invalid="true"], fieldset[aria-invalid="true"] { border-color: var(--danger); background: var(--danger-soft); }
+fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0; padding: 8px 12px; }
+.checkbox-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; max-height: 260px; overflow: auto; }
+.checkbox-list label { display: flex; gap: 6px; align-items: flex-start; font-weight: 400; margin: 0; }
+.checkbox-list .cat { color: var(--muted); font-size: 0.85rem; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.btn { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); cursor: pointer; }
+.btn-secondary { background: transparent; color: var(--accent); }
+.btn-danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+.btn-small { padding: 3px 10px; font-size: 0.85rem; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.errors { color: var(--danger); margin: 8px 0 0; }
+.errors ul { margin: 4px 0; padding-left: 20px; }
+.table-wrap { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; font-weight: 600; padding: 6px 0; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-size: 0.85rem; color: var(--muted); }
+td.actions { white-space: nowrap; }
+td.actions .btn { margin-right: 4px; }
+td.empty { color: var(--muted); font-style: italic; }
+.status-pill { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: 0.8rem; border: 1px solid var(--border); }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0; }
+.summary div { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+.summary dt { color: var(--muted); font-size: 0.85rem; }
+.summary dd { margin: 0; font-size: 1.3rem; font-weight: 600; }
+.wizard-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; }
+.status { min-height: 1.5em; margin: 10px 0 0; color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 16px; }
+.toolbar .field { flex: 1 1 240px; }
+@media screen { #print-area { display: none; } }
+@media print {
+  #app, .skip { display: none !important; }
+  #print-area { display: block; }
+  body { background: #fff; color: #000; font-size: 11pt; }
+  .p-header h1 { font-size: 16pt; margin: 0 0 4px; }
+  .p-meta { margin: 0 0 2px; font-size: 9pt; color: #333; }
+  .p-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .p-table th, .p-table td { border: 1px solid #555; padding: 4px 6px; font-size: 9.5pt; color: #000; vertical-align: top; }
+  .p-table thead { display: table-header-group; }
+  .p-table tr { break-inside: avoid; }
+  .checklist-page { break-after: page; }
+  .checklist-page:last-child { break-after: auto; }
+  .checklist-page h2 { font-size: 14pt; margin: 12px 0 4px; }
+  .checklist-page h3 { font-size: 11.5pt; margin: 12px 0 4px; border-bottom: 1px solid #000; }
+  .p-info { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0; }
+  .p-info dt { font-weight: 600; }
+  .p-info dd { margin: 0; }
+  .p-checklist { list-style: none; padding: 0; margin: 0; }
+  .p-checklist li { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px dotted #888; break-inside: avoid; }
+  .p-box { font-size: 13pt; line-height: 1; flex: none; }
+  .p-text { flex: 1 1 auto; }
+  .p-detail { display: block; font-size: 9pt; color: #333; }
+  .p-sign { flex: none; font-size: 9pt; white-space: nowrap; }
+  .p-signoff { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px 24px; }
+  .p-signoff div { border-top: 1px solid #000; padding-top: 3px; font-size: 9pt; }
+}
+@page { margin: 1.5cm; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div id="app">
+  <header class="app-header">
+    <h1>Personnel Access Wizard</h1>
+    <p class="sub">Employees &amp; volunteers · resource access · onboarding/offboarding</p>
+    <span id="dirty-flag" class="badge" hidden>Unsaved changes. Export JSON to keep them.</span>
+  </header>
+
+  <nav aria-label="Wizard steps">
+    <ol class="stepper" id="stepper">
+      <li><button type="button" class="step-btn" data-step="0"><span class="num">1</span>Start</button></li>
+      <li><button type="button" class="step-btn" data-step="1"><span class="num">2</span>Resources</button></li>
+      <li><button type="button" class="step-btn" data-step="2"><span class="num">3</span>People</button></li>
+      <li><button type="button" class="step-btn" data-step="3"><span class="num">4</span>Review &amp; Output</button></li>
+    </ol>
+  </nav>
+
+  <main id="main">
+    <!-- STEP 1: START -->
+    <section class="step" id="step-0" aria-labelledby="h-step-0">
+      <h2 id="h-step-0" tabindex="-1">Step 1 · Start</h2>
+      <p>Start a new list or import a JSON file you exported earlier. Data is kept only in this browser tab's memory; this page makes no network connections. Export to JSON before closing the tab to keep your work.</p>
+      <div class="notice">This tool handles personnel information (names, IDs, and dates). Store, share, and dispose of exported files according to your organization's data classification and retention requirements.</div>
+      <div class="row">
+        <button type="button" class="btn" id="btn-new">Start new list</button>
+        <button type="button" class="btn btn-secondary" id="btn-import">Import JSON…</button>
+        <input type="file" id="import-file" accept=".json,application/json" class="visually-hidden" tabindex="-1" aria-hidden="true">
+      </div>
+      <div id="import-errors" class="errors" role="alert"></div>
+      <dl class="summary" id="start-summary"></dl>
+    </section>
+
+    <!-- STEP 2: RESOURCES -->
+    <section class="step" id="step-1" aria-labelledby="h-step-1" hidden>
+      <h2 id="h-step-1" tabindex="-1">Step 2 · Resources</h2>
+      <p>Maintain the list of systems, accounts, spaces, keys, or equipment that people can be given access to.</p>
+      <form id="resource-form" class="card" novalidate autocomplete="off">
+        <h3 id="resource-form-title">Add resource</h3>
+        <div class="grid">
+          <div class="field">
+            <label for="r-name">Resource name <span class="req" aria-hidden="true">*</span></label>
+            <input type="text" id="r-name" maxlength="100" required spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="r-category">Category</label>
+            <input type="text" id="r-category" maxlength="60" list="category-list" spellcheck="false">
+            <datalist id="category-list"></datalist>
+          </div>
+          <div class="field">
+            <label for="r-owner">Owner / approver</label>
+            <input type="text" id="r-owner" maxlength="100" spellcheck="false">
+          </div>
+          <div class="field span-all">
+            <label for="r-desc">Description</label>
+            <input type="text" id="r-desc" maxlength="500">
+          </div>
+        </div>
+        <div id="resource-errors" class="errors" role="alert"></div>
+        <div class="row">
+          <button type="submit" class="btn" id="r-submit">Add resource</button>
+          <button type="button" class="btn btn-secondary" id="r-cancel" hidden>Cancel edit</button>
+        </div>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <caption>Resources (<span id="resource-count">0</span>)</caption>
+          <thead><tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Owner</th><th scope="col">Description</th><th scope="col">Assigned</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody id="resource-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- STEP 3: PEOPLE -->
+    <section class="step" id="step-2" aria-labelledby="h-step-2" hidden>
+      <h2 id="h-step-2" tabindex="-1">Step 3 · People</h2>
+      <p>Add employees and volunteers, their start and release times, and the resources they have access to.</p>
+      <form id="person-form" class="card" novalidate autocomplete="off">
+        <h3 id="person-form-title">Add person</h3>
+        <div class="grid">
+          <div class="field">
+            <label for="p-type">Type <span class="req" aria-hidden="true">*</span></label>
+            <select id="p-type" required>
+              <option value="employee">Employee</option>
+              <option value="volunteer">Volunteer</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="p-full">Full name <span class="req" aria-hidden="true">*</span></label>
+            <input type="text" id="p-full" maxlength="150" required spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="p-preferred">Preferred name <span class="hint">Optional</span></label>
+            <input type="text" id="p-preferred" maxlength="100" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="p-empid">Employee / volunteer ID <span class="req" aria-hidden="true">*</span> <span class="hint">Letters, digits, . _ - (max 32)</span></label>
+            <input type="text" id="p-empid" maxlength="32" required spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="p-hire">Hire / start date &amp; time <span class="req" aria-hidden="true">*</span></label>
+            <input type="datetime-local" id="p-hire" required>
+          </div>
+          <div class="field">
+            <label for="p-release">Release date &amp; time <span class="hint">Optional</span></label>
+            <input type="datetime-local" id="p-release">
+          </div>
+          <fieldset class="field span-all" id="p-resource-fieldset">
+            <legend>Resource access</legend>
+            <div class="checkbox-list" id="p-resource-list"></div>
+          </fieldset>
+        </div>
+        <div id="person-errors" class="errors" role="alert"></div>
+        <div class="row">
+          <button type="submit" class="btn" id="p-submit">Add person</button>
+          <button type="button" class="btn btn-secondary" id="p-cancel" hidden>Cancel edit</button>
+        </div>
+      </form>
+      <div class="toolbar">
+        <div class="field">
+          <label for="p-search">Filter people</label>
+          <input type="search" id="p-search" maxlength="100" placeholder="Name, ID, type, or status">
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>People (<span id="people-count">0</span>)</caption>
+          <thead><tr><th scope="col">Full name</th><th scope="col">ID</th><th scope="col">Type</th><th scope="col">Hire / start</th><th scope="col">Release</th><th scope="col">Status</th><th scope="col">Resources</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody id="people-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- STEP 4: REVIEW & OUTPUT -->
+    <section class="step" id="step-3" aria-labelledby="h-step-3" hidden>
+      <h2 id="h-step-3" tabindex="-1">Step 4 · Review &amp; Output</h2>
+      <dl class="summary" id="review-summary"></dl>
+      <div class="card">
+        <h3>Export</h3>
+        <p>Download all resources and people as a JSON file. You can import it again from Step 1.</p>
+        <button type="button" class="btn" id="btn-export">Export JSON</button>
+      </div>
+      <div class="card">
+        <h3>Print lists</h3>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="btn-print-people">Print people list</button>
+          <button type="button" class="btn btn-secondary" id="btn-print-resources">Print resource list</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Print checklists</h3>
+        <div class="toolbar">
+          <div class="field">
+            <label for="checklist-person">Person</label>
+            <select id="checklist-person"></select>
+          </div>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="btn-print-onboard">Print onboarding checklist</button>
+          <button type="button" class="btn btn-secondary" id="btn-print-offboard">Print offboarding checklist</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="wizard-nav">
+    <button type="button" class="btn btn-secondary" id="btn-back">Back</button>
+    <span id="step-label" class="status"></span>
+    <button type="button" class="btn" id="btn-next">Next</button>
+  </div>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</div>
+
+<div id="print-area" aria-hidden="true"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ===================== Constants ===================== */
+  var SCHEMA = 'personnel-access-wizard';
+  var VERSION = 1;
+  var STEP_COUNT = 4;
+  var ALL_PEOPLE = '__all__';
+
+  var LIMITS = Object.freeze({
+    resourceName: 100, category: 60, owner: 100, description: 500,
+    preferredName: 100, fullName: 150, employeeId: 32,
+    maxResources: 500, maxPeople: 5000, maxFileBytes: 5 * 1024 * 1024, maxErrors: 25
+  });
+
+  var RE = Object.freeze({
+    id: /^[A-Za-z0-9_-]{1,64}$/,
+    employeeId: /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/,
+    personName: /^[\p{L}\p{M}][\p{L}\p{M}' .,\u2019-]*$/u,
+    datetime: /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):([0-5]\d)$/,
+    datetimeSeconds: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?$/,
+    /* Control, bidi-override, zero-width and other invisible formatting characters */
+    forbidden: /[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB]/
+  });
+
+  var TYPE_LABELS = Object.freeze({ employee: 'Employee', volunteer: 'Volunteer' });
+  var FORBIDDEN_KEYS = Object.freeze(['__proto__', 'constructor', 'prototype']);
+  var collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+  /* ===================== State ===================== */
+  var state = {
+    resources: [],
+    people: [],
+    step: 0,
+    editResourceId: null,
+    editPersonId: null,
+    dirty: false
+  };
+
+  /* ===================== DOM helpers (text-only DOM construction) ===================== */
+  function $(id) { return document.getElementById(id); }
+
+  function el(tag, opts, children) {
+    var node = document.createElement(tag);
+    if (opts) {
+      if (opts.className) { node.className = opts.className; }
+      if (opts.text !== undefined && opts.text !== null) { node.textContent = String(opts.text); }
+      if (opts.attrs) {
+        Object.keys(opts.attrs).forEach(function (k) { node.setAttribute(k, String(opts.attrs[k])); });
+      }
+      if (opts.data) {
+        Object.keys(opts.data).forEach(function (k) { node.dataset[k] = String(opts.data[k]); });
+      }
+    }
+    if (children) {
+      children.forEach(function (c) { if (c) { node.appendChild(c); } });
+    }
+    return node;
+  }
+
+  function setStatus(msg) { $('status').textContent = msg; }
+
+  function showErrors(container, errors) {
+    if (!errors || errors.length === 0) { container.replaceChildren(); return; }
+    var list = el('ul', null, errors.map(function (e) { return el('li', { text: e }); }));
+    container.replaceChildren(el('span', { text: 'Please correct the following:' }), list);
+  }
+
+  /* ===================== Utilities ===================== */
+  function isPlainObject(v) {
+    return v !== null && typeof v === 'object' && !Array.isArray(v) &&
+      (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+  }
+
+  function newId() {
+    var b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    var h = Array.prototype.map.call(b, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function nowLocal() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function formatDT(v) {
+    if (!v) { return '—'; }
+    var d = new Date(v);
+    if (isNaN(d.getTime())) { return '—'; }
+    return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  function charLength(s) { return Array.from(s).length; }
+
+  /* ===================== Input validation (allow-list) ===================== */
+  function cleanText(raw, label, max, opts) {
+    opts = opts || {};
+    if (raw === undefined || raw === null) { raw = ''; }
+    if (typeof raw !== 'string') { return { error: label + ' must be text.' }; }
+    if (raw.length > max * 4) { return { error: label + ' is too long.' }; }
+    if (RE.forbidden.test(raw)) { return { error: label + ' contains control or invisible characters.' }; }
+    var v = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
+    if (!v) { return opts.required ? { error: label + ' is required.' } : { value: '' }; }
+    if (charLength(v) > max) { return { error: label + ' must be ' + max + ' characters or fewer.' }; }
+    if (opts.pattern && !opts.pattern.test(v)) { return { error: label + ' ' + opts.patternMsg }; }
+    return { value: v };
+  }
+
+  function cleanDateTime(raw, label, required) {
+    if (raw === undefined || raw === null || raw === '') {
+      return required ? { error: label + ' is required.' } : { value: '' };
+    }
+    if (typeof raw !== 'string') { return { error: label + ' must be a date and time.' }; }
+    var v = raw.trim();
+    if (RE.datetimeSeconds.test(v)) { v = v.slice(0, 16); }
+    var m = RE.datetime.exec(v);
+    if (!m) { return { error: label + ' must be a valid date and time (YYYY-MM-DDTHH:MM).' }; }
+    var year = Number(m[1]);
+    if (year < 1900 || year > 2200) { return { error: label + ' year must be between 1900 and 2200.' }; }
+    var d = new Date(year, Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+    if (d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) {
+      return { error: label + ' is not a real calendar date.' };
+    }
+    return { value: v };
+  }
+
+  /* Returns { errors: [{field, message}], value } */
+  function validateResource(input, existing, selfId) {
+    var errors = [];
+    var out = {};
+    function take(field, result) {
+      if (result.error) { errors.push({ field: field, message: result.error }); } else { out[field] = result.value; }
+    }
+    take('name', cleanText(input.name, 'Resource name', LIMITS.resourceName, { required: true }));
+    take('category', cleanText(input.category, 'Category', LIMITS.category));
+    take('owner', cleanText(input.owner, 'Owner / approver', LIMITS.owner));
+    take('description', cleanText(input.description, 'Description', LIMITS.description));
+    if (out.name) {
+      var dup = existing.some(function (r) { return r.id !== selfId && collator.compare(r.name, out.name) === 0; });
+      if (dup) { errors.push({ field: 'name', message: 'A resource named "' + out.name + '" already exists.' }); }
+    }
+    return { errors: errors, value: out };
+  }
+
+  function validatePerson(input, existing, selfId, resourceIdSet) {
+    var errors = [];
+    var out = {};
+    function take(field, result) {
+      if (result.error) { errors.push({ field: field, message: result.error }); } else { out[field] = result.value; }
+    }
+    if (input.type === 'employee' || input.type === 'volunteer') {
+      out.type = input.type;
+    } else {
+      errors.push({ field: 'type', message: 'Type must be Employee or Volunteer.' });
+    }
+    var nameMsg = 'may contain only letters, spaces, apostrophes, periods, commas, and hyphens.';
+    take('fullName', cleanText(input.fullName, 'Full name', LIMITS.fullName, { required: true, pattern: RE.personName, patternMsg: nameMsg }));
+    take('preferredName', cleanText(input.preferredName, 'Preferred name', LIMITS.preferredName, { pattern: RE.personName, patternMsg: nameMsg }));
+    take('employeeId', cleanText(input.employeeId, 'Employee / volunteer ID', LIMITS.employeeId, {
+      required: true, pattern: RE.employeeId, patternMsg: 'must start with a letter or digit and contain only letters, digits, ".", "_" or "-".'
+    }));
+    take('hireAt', cleanDateTime(input.hireAt, 'Hire / start date & time', true));
+    take('releaseAt', cleanDateTime(input.releaseAt, 'Release date & time', false));
+
+    if (out.employeeId) {
+      var dup = existing.some(function (p) { return p.id !== selfId && p.employeeId.toLowerCase() === out.employeeId.toLowerCase(); });
+      if (dup) { errors.push({ field: 'employeeId', message: 'ID "' + out.employeeId + '" is already in use.' }); }
+    }
+    if (out.hireAt && out.releaseAt && out.releaseAt < out.hireAt) {
+      errors.push({ field: 'releaseAt', message: 'Release date & time cannot be before the hire / start date & time.' });
+    }
+
+    var ids = input.resourceIds === undefined ? [] : input.resourceIds;
+    if (!Array.isArray(ids)) {
+      errors.push({ field: 'resourceIds', message: 'Resource list must be an array.' });
+    } else if (ids.length > LIMITS.maxResources) {
+      errors.push({ field: 'resourceIds', message: 'Too many resource assignments.' });
+    } else {
+      var seen = new Set();
+      var bad = false;
+      ids.forEach(function (rid) {
+        if (typeof rid !== 'string' || !resourceIdSet.has(rid)) { bad = true; return; }
+        seen.add(rid);
+      });
+      if (bad) { errors.push({ field: 'resourceIds', message: 'One or more assigned resources do not exist.' }); }
+      out.resourceIds = Array.from(seen);
+    }
+    return { errors: errors, value: out };
+  }
+
+  /* ===================== Lookups ===================== */
+  function resourceMap() {
+    var m = new Map();
+    state.resources.forEach(function (r) { m.set(r.id, r); });
+    return m;
+  }
+
+  function assignmentCounts() {
+    var m = new Map();
+    state.people.forEach(function (p) {
+      p.resourceIds.forEach(function (rid) { m.set(rid, (m.get(rid) || 0) + 1); });
+    });
+    return m;
+  }
+
+  function sortedResources() {
+    return state.resources.slice().sort(function (a, b) {
+      return collator.compare(a.category || '\uffff', b.category || '\uffff') || collator.compare(a.name, b.name);
+    });
+  }
+
+  function sortedPeople() {
+    return state.people.slice().sort(function (a, b) {
+      return collator.compare(a.fullName, b.fullName) || collator.compare(a.employeeId, b.employeeId);
+    });
+  }
+
+  function statusOf(p) {
+    var n = nowLocal();
+    if (p.releaseAt && p.releaseAt <= n) { return 'Released'; }
+    if (p.hireAt > n) { return 'Pending start'; }
+    return 'Active';
+  }
+
+  function resourceNamesFor(p, rmap) {
+    return p.resourceIds.map(function (id) { return rmap.get(id); }).filter(Boolean)
+      .sort(function (a, b) { return collator.compare(a.name, b.name); });
+  }
+
+  /* ===================== Dirty tracking ===================== */
+  function setDirty(v) {
+    state.dirty = v;
+    $('dirty-flag').hidden = !v;
+  }
+
+  /* ===================== Wizard navigation ===================== */
+  function goToStep(n, focusHeading) {
+    var step = Math.max(0, Math.min(STEP_COUNT - 1, Number(n) || 0));
+    state.step = step;
+    for (var i = 0; i < STEP_COUNT; i++) { $('step-' + i).hidden = (i !== step); }
+    document.querySelectorAll('#stepper .step-btn').forEach(function (b) {
+      if (Number(b.dataset.step) === step) { b.setAttribute('aria-current', 'step'); } else { b.removeAttribute('aria-current'); }
+    });
+    $('btn-back').disabled = step === 0;
+    $('btn-next').disabled = step === STEP_COUNT - 1;
+    $('step-label').textContent = 'Step ' + (step + 1) + ' of ' + STEP_COUNT;
+    renderAll();
+    if (focusHeading) { $('h-step-' + step).focus(); }
+  }
+
+  /* ===================== Rendering ===================== */
+  function summaryItem(label, value) {
+    return el('div', null, [el('dt', { text: label }), el('dd', { text: String(value) })]);
+  }
+
+  function renderSummaries() {
+    var counts = { employee: 0, volunteer: 0, Active: 0, 'Pending start': 0, Released: 0 };
+    state.people.forEach(function (p) { counts[p.type] += 1; counts[statusOf(p)] += 1; });
+    $('start-summary').replaceChildren(
+      summaryItem('Resources', state.resources.length),
+      summaryItem('People', state.people.length)
+    );
+    $('review-summary').replaceChildren(
+      summaryItem('Resources', state.resources.length),
+      summaryItem('Employees', counts.employee),
+      summaryItem('Volunteers', counts.volunteer),
+      summaryItem('Active', counts.Active),
+      summaryItem('Pending start', counts['Pending start']),
+      summaryItem('Released', counts.Released)
+    );
+  }
+
+  function actionButtons(kind, id, label) {
+    return el('td', { className: 'actions' }, [
+      el('button', { className: 'btn btn-secondary btn-small', text: 'Edit', attrs: { type: 'button', 'aria-label': 'Edit ' + label }, data: { action: 'edit-' + kind, id: id } }),
+      el('button', { className: 'btn btn-danger btn-small', text: 'Delete', attrs: { type: 'button', 'aria-label': 'Delete ' + label }, data: { action: 'delete-' + kind, id: id } })
+    ]);
+  }
+
+  function emptyRow(cols, msg) {
+    return el('tr', null, [el('td', { className: 'empty', text: msg, attrs: { colspan: cols } })]);
+  }
+
+  function renderResources() {
+    var counts = assignmentCounts();
+    var rows = sortedResources().map(function (r) {
+      return el('tr', null, [
+        el('td', { text: r.name }),
+        el('td', { text: r.category || '—' }),
+        el('td', { text: r.owner || '—' }),
+        el('td', { text: r.description || '—' }),
+        el('td', { text: String(counts.get(r.id) || 0) }),
+        actionButtons('resource', r.id, r.name)
+      ]);
+    });
+    if (rows.length === 0) { rows.push(emptyRow(6, 'No resources yet. Add one above.')); }
+    $('resource-tbody').replaceChildren.apply($('resource-tbody'), rows);
+    $('resource-count').textContent = String(state.resources.length);
+
+    var cats = new Set();
+    state.resources.forEach(function (r) { if (r.category) { cats.add(r.category); } });
+    var opts = Array.from(cats).sort(collator.compare).map(function (c) { return el('option', { attrs: { value: c } }); });
+    $('category-list').replaceChildren.apply($('category-list'), opts);
+  }
+
+  function currentCheckedResources() {
+    var set = new Set();
+    $('p-resource-list').querySelectorAll('input[type="checkbox"]:checked').forEach(function (c) { set.add(c.value); });
+    return set;
+  }
+
+  function renderPersonResourceChoices(selected) {
+    var list = $('p-resource-list');
+    var sel = selected || currentCheckedResources();
+    var items = sortedResources().map(function (r) {
+      var cb = el('input', { attrs: { type: 'checkbox', value: r.id } });
+      cb.checked = sel.has(r.id);
+      return el('label', null, [cb, el('span', null, [
+        el('span', { text: r.name }),
+        r.category ? el('span', { className: 'cat', text: ' (' + r.category + ')' }) : null
+      ])]);
+    });
+    if (items.length === 0) { items.push(el('p', { className: 'hint', text: 'No resources defined yet. Add resources in Step 2.' })); }
+    list.replaceChildren.apply(list, items);
+  }
+
+  function renderPeople() {
+    var filter = $('p-search').value.normalize('NFC').trim().toLowerCase().slice(0, 100);
+    var rows = [];
+    sortedPeople().forEach(function (p) {
+      var status = statusOf(p);
+      var typeLabel = TYPE_LABELS[p.type];
+      if (filter) {
+        var hay = [p.fullName, p.preferredName, p.employeeId, typeLabel, status].join(' ').toLowerCase();
+        if (hay.indexOf(filter) === -1) { return; }
+      }
+      var nameCell = el('td', null, [el('span', { text: p.fullName })]);
+      if (p.preferredName) { nameCell.appendChild(el('span', { className: 'hint', text: ' (goes by ' + p.preferredName + ')' })); }
+      rows.push(el('tr', null, [
+        nameCell,
+        el('td', { text: p.employeeId }),
+        el('td', { text: typeLabel }),
+        el('td', { text: formatDT(p.hireAt) }),
+        el('td', { text: formatDT(p.releaseAt) }),
+        el('td', null, [el('span', { className: 'status-pill', text: status })]),
+        el('td', { text: String(p.resourceIds.length) }),
+        actionButtons('person', p.id, p.fullName)
+      ]));
+    });
+    if (rows.length === 0) {
+      rows.push(emptyRow(8, state.people.length ? 'No people match the filter.' : 'No people yet. Add one above.'));
+    }
+    $('people-tbody').replaceChildren.apply($('people-tbody'), rows);
+    $('people-count').textContent = String(state.people.length);
+  }
+
+  function renderChecklistSelect() {
+    var select = $('checklist-person');
+    var prev = select.value;
+    var opts = [el('option', { text: 'All people (' + state.people.length + ')', attrs: { value: ALL_PEOPLE } })];
+    sortedPeople().forEach(function (p) {
+      opts.push(el('option', { text: p.fullName + ' — ' + p.employeeId, attrs: { value: p.id } }));
+    });
+    select.replaceChildren.apply(select, opts);
+    if (prev && Array.prototype.some.call(select.options, function (o) { return o.value === prev; })) { select.value = prev; }
+  }
+
+  function renderAll() {
+    renderSummaries();
+    renderResources();
+    renderPersonResourceChoices();
+    renderPeople();
+    renderChecklistSelect();
+  }
+
+  /* ===================== Form error marking ===================== */
+  var RESOURCE_FIELDS = Object.freeze({ name: 'r-name', category: 'r-category', owner: 'r-owner', description: 'r-desc' });
+  var PERSON_FIELDS = Object.freeze({
+    type: 'p-type', fullName: 'p-full', preferredName: 'p-preferred', employeeId: 'p-empid',
+    hireAt: 'p-hire', releaseAt: 'p-release', resourceIds: 'p-resource-fieldset'
+  });
+
+  function markInvalid(fieldMap, errors) {
+    Object.keys(fieldMap).forEach(function (k) { $(fieldMap[k]).removeAttribute('aria-invalid'); });
+    var first = null;
+    errors.forEach(function (e) {
+      var id = fieldMap[e.field];
+      if (id) { $(id).setAttribute('aria-invalid', 'true'); if (!first) { first = $(id); } }
+    });
+    if (first && typeof first.focus === 'function') { first.focus(); }
+  }
+
+  /* ===================== Resource form ===================== */
+  function resetResourceForm() {
+    state.editResourceId = null;
+    $('resource-form').reset();
+    $('resource-form-title').textContent = 'Add resource';
+    $('r-submit').textContent = 'Add resource';
+    $('r-cancel').hidden = true;
+    showErrors($('resource-errors'), []);
+    markInvalid(RESOURCE_FIELDS, []);
+  }
+
+  function onResourceSubmit(e) {
+    e.preventDefault();
+    var input = { name: $('r-name').value, category: $('r-category').value, owner: $('r-owner').value, description: $('r-desc').value };
+    var result = validateResource(input, state.resources, state.editResourceId);
+    if (result.errors.length) {
+      showErrors($('resource-errors'), result.errors.map(function (x) { return x.message; }));
+      markInvalid(RESOURCE_FIELDS, result.errors);
+      return;
+    }
+    if (state.editResourceId) {
+      var r = state.resources.find(function (x) { return x.id === state.editResourceId; });
+      if (r) { Object.assign(r, result.value); }
+      setStatus('Updated resource "' + result.value.name + '".');
+    } else {
+      if (state.resources.length >= LIMITS.maxResources) {
+        showErrors($('resource-errors'), ['Resource limit (' + LIMITS.maxResources + ') reached.']);
+        return;
+      }
+      state.resources.push({ id: newId(), name: result.value.name, category: result.value.category, owner: result.value.owner, description: result.value.description });
+      setStatus('Added resource "' + result.value.name + '".');
+    }
+    setDirty(true);
+    resetResourceForm();
+    renderAll();
+    $('r-name').focus();
+  }
+
+  function editResource(id) {
+    var r = state.resources.find(function (x) { return x.id === id; });
+    if (!r) { return; }
+    resetResourceForm();
+    state.editResourceId = id;
+    $('r-name').value = r.name;
+    $('r-category').value = r.category;
+    $('r-owner').value = r.owner;
+    $('r-desc').value = r.description;
+    $('resource-form-title').textContent = 'Edit resource';
+    $('r-submit').textContent = 'Save changes';
+    $('r-cancel').hidden = false;
+    $('r-name').focus();
+  }
+
+  function deleteResource(id) {
+    var r = state.resources.find(function (x) { return x.id === id; });
+    if (!r) { return; }
+    var count = assignmentCounts().get(id) || 0;
+    var msg = 'Delete resource "' + r.name + '"?' + (count ? '\n\nIt is assigned to ' + count + ' person(s) and will be removed from them.' : '');
+    if (!window.confirm(msg)) { return; }
+    state.resources = state.resources.filter(function (x) { return x.id !== id; });
+    state.people.forEach(function (p) { p.resourceIds = p.resourceIds.filter(function (rid) { return rid !== id; }); });
+    if (state.editResourceId === id) { resetResourceForm(); }
+    setDirty(true);
+    renderAll();
+    setStatus('Deleted resource "' + r.name + '".');
+  }
+
+  /* ===================== Person form ===================== */
+  function resetPersonForm() {
+    state.editPersonId = null;
+    $('person-form').reset();
+    renderPersonResourceChoices(new Set());
+    $('person-form-title').textContent = 'Add person';
+    $('p-submit').textContent = 'Add person';
+    $('p-cancel').hidden = true;
+    showErrors($('person-errors'), []);
+    markInvalid(PERSON_FIELDS, []);
+  }
+
+  function onPersonSubmit(e) {
+    e.preventDefault();
+    var input = {
+      type: $('p-type').value,
+      fullName: $('p-full').value,
+      preferredName: $('p-preferred').value,
+      employeeId: $('p-empid').value,
+      hireAt: $('p-hire').value,
+      releaseAt: $('p-release').value,
+      resourceIds: Array.from(currentCheckedResources())
+    };
+    var rset = new Set(state.resources.map(function (r) { return r.id; }));
+    var result = validatePerson(input, state.people, state.editPersonId, rset);
+    if (result.errors.length) {
+      showErrors($('person-errors'), result.errors.map(function (x) { return x.message; }));
+      markInvalid(PERSON_FIELDS, result.errors);
+      return;
+    }
+    var v = result.value;
+    var record = { type: v.type, fullName: v.fullName, preferredName: v.preferredName, employeeId: v.employeeId, hireAt: v.hireAt, releaseAt: v.releaseAt, resourceIds: v.resourceIds };
+    if (state.editPersonId) {
+      var p = state.people.find(function (x) { return x.id === state.editPersonId; });
+      if (p) { Object.assign(p, record); }
+      setStatus('Updated ' + v.fullName + '.');
+    } else {
+      if (state.people.length >= LIMITS.maxPeople) {
+        showErrors($('person-errors'), ['People limit (' + LIMITS.maxPeople + ') reached.']);
+        return;
+      }
+      record.id = newId();
+      state.people.push(record);
+      setStatus('Added ' + v.fullName + '.');
+    }
+    setDirty(true);
+    resetPersonForm();
+    renderAll();
+    $('p-full').focus();
+  }
+
+  function editPerson(id) {
+    var p = state.people.find(function (x) { return x.id === id; });
+    if (!p) { return; }
+    resetPersonForm();
+    state.editPersonId = id;
+    $('p-type').value = p.type;
+    $('p-full').value = p.fullName;
+    $('p-preferred').value = p.preferredName;
+    $('p-empid').value = p.employeeId;
+    $('p-hire').value = p.hireAt;
+    $('p-release').value = p.releaseAt;
+    renderPersonResourceChoices(new Set(p.resourceIds));
+    $('person-form-title').textContent = 'Edit person';
+    $('p-submit').textContent = 'Save changes';
+    $('p-cancel').hidden = false;
+    $('p-full').focus();
+  }
+
+  function deletePerson(id) {
+    var p = state.people.find(function (x) { return x.id === id; });
+    if (!p) { return; }
+    if (!window.confirm('Delete ' + p.fullName + ' (' + p.employeeId + ')?')) { return; }
+    state.people = state.people.filter(function (x) { return x.id !== id; });
+    if (state.editPersonId === id) { resetPersonForm(); }
+    setDirty(true);
+    renderAll();
+    setStatus('Deleted ' + p.fullName + '.');
+  }
+
+  /* ===================== New / Import / Export ===================== */
+  function startNew() {
+    if ((state.resources.length || state.people.length) &&
+        !window.confirm('Start a new list? All current resources and people in this tab will be cleared.' + (state.dirty ? '\n\nYou have unsaved changes that have not been exported.' : ''))) {
+      return;
+    }
+    state.resources = [];
+    state.people = [];
+    resetResourceForm();
+    resetPersonForm();
+    setDirty(false);
+    showErrors($('import-errors'), []);
+    setStatus('Started a new, empty list.');
+    goToStep(1, true);
+  }
+
+  function safeJsonParse(text) {
+    return JSON.parse(text, function (key, value) {
+      if (FORBIDDEN_KEYS.indexOf(key) !== -1) { return undefined; }
+      return value;
+    });
+  }
+
+  function validateImport(root) {
+    var errors = [];
+    function add(msg) { if (errors.length < LIMITS.maxErrors) { errors.push(msg); } }
+
+    if (!isPlainObject(root)) { return { errors: ['The file must contain a JSON object.'] }; }
+    if (root.schema !== SCHEMA) { add('Unrecognized file: "schema" must be "' + SCHEMA + '".'); }
+    if (root.version !== VERSION) { add('Unsupported version: expected ' + VERSION + '.'); }
+    if (!Array.isArray(root.resources)) { add('"resources" must be an array.'); }
+    if (!Array.isArray(root.people)) { add('"people" must be an array.'); }
+    if (errors.length) { return { errors: errors }; }
+    if (root.resources.length > LIMITS.maxResources) { return { errors: ['Too many resources (max ' + LIMITS.maxResources + ').'] }; }
+    if (root.people.length > LIMITS.maxPeople) { return { errors: ['Too many people (max ' + LIMITS.maxPeople + ').'] }; }
+
+    var resources = [];
+    var ids = new Set();
+    root.resources.forEach(function (r, i) {
+      var where = 'resources[' + i + ']';
+      if (!isPlainObject(r)) { add(where + ': must be an object.'); return; }
+      if (typeof r.id !== 'string' || !RE.id.test(r.id)) { add(where + ': invalid "id".'); return; }
+      if (ids.has(r.id)) { add(where + ': duplicate id.'); return; }
+      var res = validateResource(r, resources, null);
+      if (res.errors.length) { res.errors.forEach(function (x) { add(where + ': ' + x.message); }); return; }
+      ids.add(r.id);
+      resources.push({ id: r.id, name: res.value.name, category: res.value.category, owner: res.value.owner, description: res.value.description });
+    });
+
+    var people = [];
+    var pids = new Set();
+    root.people.forEach(function (p, i) {
+      var where = 'people[' + i + ']';
+      if (!isPlainObject(p)) { add(where + ': must be an object.'); return; }
+      if (typeof p.id !== 'string' || !RE.id.test(p.id)) { add(where + ': invalid "id".'); return; }
+      if (pids.has(p.id)) { add(where + ': duplicate id.'); return; }
+      var res = validatePerson(p, people, null, ids);
+      if (res.errors.length) { res.errors.forEach(function (x) { add(where + ': ' + x.message); }); return; }
+      pids.add(p.id);
+      var v = res.value;
+      people.push({ id: p.id, type: v.type, fullName: v.fullName, preferredName: v.preferredName, employeeId: v.employeeId, hireAt: v.hireAt, releaseAt: v.releaseAt, resourceIds: v.resourceIds });
+    });
+
+    return { errors: errors, data: { resources: resources, people: people } };
+  }
+
+  function onImportFile() {
+    var input = $('import-file');
+    var file = input.files && input.files[0];
+    input.value = '';
+    if (!file) { return; }
+    var errBox = $('import-errors');
+    showErrors(errBox, []);
+    if (file.size > LIMITS.maxFileBytes) {
+      showErrors(errBox, ['File is too large (max ' + (LIMITS.maxFileBytes / 1024 / 1024) + ' MB).']);
+      return;
+    }
+    file.text().then(function (text) {
+      if (text.charCodeAt(0) === 0xFEFF) { text = text.slice(1); }
+      var root;
+      try { root = safeJsonParse(text); } catch (ex) {
+        showErrors(errBox, ['The file is not valid JSON.']);
+        return;
+      }
+      var result = validateImport(root);
+      if (result.errors.length) {
+        showErrors(errBox, ['Import rejected; no data was changed.'].concat(result.errors));
+        return;
+      }
+      if ((state.resources.length || state.people.length) &&
+          !window.confirm('Replace the current list with the imported data?' + (state.dirty ? '\n\nYou have unsaved changes that have not been exported.' : ''))) {
+        setStatus('Import cancelled.');
+        return;
+      }
+      state.resources = result.data.resources;
+      state.people = result.data.people;
+      resetResourceForm();
+      resetPersonForm();
+      setDirty(false);
+      renderAll();
+      setStatus('Imported ' + state.resources.length + ' resource(s) and ' + state.people.length + ' person(s).');
+    }).catch(function () {
+      showErrors(errBox, ['The file could not be read.']);
+    });
+  }
+
+  function exportJson() {
+    var payload = {
+      schema: SCHEMA,
+      version: VERSION,
+      exportedAt: new Date().toISOString(),
+      resources: sortedResources().map(function (r) {
+        return { id: r.id, name: r.name, category: r.category, owner: r.owner, description: r.description };
+      }),
+      people: sortedPeople().map(function (p) {
+        return { id: p.id, type: p.type, fullName: p.fullName, preferredName: p.preferredName, employeeId: p.employeeId, hireAt: p.hireAt, releaseAt: p.releaseAt, resourceIds: p.resourceIds.slice() };
+      })
+    };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var n = nowLocal().replace(/[-:]/g, '').replace('T', '-');
+    var a = el('a', { attrs: { href: url, download: 'personnel-access-' + n + '.json', rel: 'noopener' } });
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setDirty(false);
+    setStatus('Exported ' + payload.resources.length + ' resource(s) and ' + payload.people.length + ' person(s) to JSON.');
+  }
+
+  /* ===================== Printing ===================== */
+  function printHeader(title) {
+    return el('header', { className: 'p-header' }, [
+      el('h1', { text: title }),
+      el('p', { className: 'p-meta', text: 'Generated ' + new Date().toLocaleString() }),
+      el('p', { className: 'p-meta', text: 'Contains personnel information. Handle, store, and dispose of according to your organization\'s data policies.' })
+    ]);
+  }
+
+  function printTable(headers, rows) {
+    return el('table', { className: 'p-table' }, [
+      el('thead', null, [el('tr', null, headers.map(function (h) { return el('th', { text: h, attrs: { scope: 'col' } }); }))]),
+      el('tbody', null, rows.map(function (cells) { return el('tr', null, cells.map(function (c) { return el('td', { text: c }); })); }))
+    ]);
+  }
+
+  function doPrint(nodes) {
+    var area = $('print-area');
+    area.replaceChildren.apply(area, nodes);
+    window.print();
+  }
+
+  function printPeopleList() {
+    if (!state.people.length) { setStatus('There are no people to print.'); return; }
+    var rmap = resourceMap();
+    var rows = sortedPeople().map(function (p) {
+      return [p.fullName, p.preferredName || '—', TYPE_LABELS[p.type], p.employeeId, formatDT(p.hireAt), formatDT(p.releaseAt), statusOf(p),
+        resourceNamesFor(p, rmap).map(function (r) { return r.name; }).join(', ') || '—'];
+    });
+    doPrint([printHeader('Personnel List (' + state.people.length + ')'),
+      printTable(['Full name', 'Preferred', 'Type', 'ID', 'Hire / start', 'Release', 'Status', 'Resources'], rows)]);
+  }
+
+  function printResourceList() {
+    if (!state.resources.length) { setStatus('There are no resources to print.'); return; }
+    var holders = new Map();
+    sortedPeople().forEach(function (p) {
+      p.resourceIds.forEach(function (rid) {
+        if (!holders.has(rid)) { holders.set(rid, []); }
+        holders.get(rid).push(p.fullName + ' (' + p.employeeId + ')');
+      });
+    });
+    var rows = sortedResources().map(function (r) {
+      var h = holders.get(r.id) || [];
+      return [r.name, r.category || '—', r.owner || '—', r.description || '—', h.length ? h.join('; ') : '—'];
+    });
+    doPrint([printHeader('Resource List (' + state.resources.length + ')'),
+      printTable(['Resource', 'Category', 'Owner / approver', 'Description', 'Assigned to'], rows)]);
+  }
+
+  function checkItem(text, detail) {
+    return el('li', null, [
+      el('span', { className: 'p-box', text: '\u2610', attrs: { 'aria-hidden': 'true' } }),
+      el('span', { className: 'p-text' }, [el('span', { text: text }), detail ? el('span', { className: 'p-detail', text: detail }) : null]),
+      el('span', { className: 'p-sign', text: 'Initials ______  Date __________' })
+    ]);
+  }
+
+  function buildChecklist(p, kind, rmap) {
+    var onboarding = kind === 'onboarding';
+    var typeLabel = TYPE_LABELS[p.type];
+    var info = el('dl', { className: 'p-info' });
+    [['Full name', p.fullName], ['Preferred name', p.preferredName || '—'], ['Type', typeLabel], ['ID', p.employeeId],
+      ['Hire / start', formatDT(p.hireAt)], ['Release', formatDT(p.releaseAt)], ['Current status', statusOf(p)]]
+      .forEach(function (pair) { info.appendChild(el('dt', { text: pair[0] })); info.appendChild(el('dd', { text: pair[1] })); });
+
+    var general = onboarding ? [
+      ['Identity verified and personnel record created'],
+      [typeLabel + ' ID ' + p.employeeId + ' recorded'],
+      ['Start date & time confirmed', formatDT(p.hireAt)],
+      ['Required policy acknowledgments completed', 'e.g., acceptable use, confidentiality'],
+      ['Required training assigned / completed', 'e.g., security awareness'],
+      ['Emergency contact information collected'],
+      ['Supervisor / point of contact assigned and introduced']
+    ] : [
+      ['Release date & time confirmed', p.releaseAt ? formatDT(p.releaseAt) : 'Not set; confirm with supervisor'],
+      ['Accounts and credentials disabled at release time'],
+      ['Badges, keys, devices, and other equipment collected'],
+      ['Work files and data transferred or retained per retention requirements'],
+      ['Removed from groups, distribution lists, and shared channels'],
+      ['Shared passwords or secrets known to the individual rotated'],
+      ['Continuing confidentiality obligations acknowledged']
+    ];
+
+    var resources = resourceNamesFor(p, rmap);
+    var resList = el('ul', { className: 'p-checklist' });
+    if (resources.length === 0) {
+      resList.appendChild(el('li', { text: 'No resources assigned.' }));
+    } else {
+      resources.forEach(function (r) {
+        var detail = [r.category, r.owner ? 'Owner / approver: ' + r.owner : ''].filter(Boolean).join(' · ');
+        resList.appendChild(checkItem((onboarding ? 'Grant access: ' : 'Revoke access: ') + r.name, detail));
+      });
+      resList.appendChild(checkItem(onboarding ? 'Access verified working with the individual' : 'Access removal verified for all listed resources'));
+    }
+
+    var signers = onboarding ? ['Supervisor signature', typeLabel + ' signature'] : ['Supervisor signature', 'IT / security verification'];
+    var signoff = el('div', { className: 'p-signoff' });
+    signers.forEach(function (s) { signoff.appendChild(el('div', { text: s })); signoff.appendChild(el('div', { text: 'Date' })); });
+
+    return el('section', { className: 'checklist-page' }, [
+      el('h2', { text: (onboarding ? 'Onboarding' : 'Offboarding') + ' Checklist: ' + p.fullName }),
+      info,
+      el('h3', { text: 'General tasks' }),
+      el('ul', { className: 'p-checklist' }, general.map(function (g) { return checkItem(g[0], g[1]); })),
+      el('h3', { text: onboarding ? 'Resource access to grant (' + resources.length + ')' : 'Resource access to revoke (' + resources.length + ')' }),
+      resList,
+      el('h3', { text: 'Sign-off' }),
+      signoff
+    ]);
+  }
+
+  function printChecklists(kind) {
+    var sel = $('checklist-person').value;
+    var targets = sel === ALL_PEOPLE ? sortedPeople() : state.people.filter(function (p) { return p.id === sel; });
+    if (!targets.length) { setStatus('There are no people to print checklists for.'); return; }
+    var rmap = resourceMap();
+    var title = (kind === 'onboarding' ? 'Onboarding' : 'Offboarding') + ' Checklist' + (targets.length > 1 ? 's (' + targets.length + ')' : '');
+    doPrint([printHeader(title)].concat(targets.map(function (p) { return buildChecklist(p, kind, rmap); })));
+  }
+
+  /* ===================== Event wiring ===================== */
+  function tableClick(e) {
+    var btn = e.target.closest('button[data-action]');
+    if (!btn || !e.currentTarget.contains(btn)) { return; }
+    var id = btn.dataset.id;
+    if (!RE.id.test(id || '')) { return; }
+    switch (btn.dataset.action) {
+      case 'edit-resource': editResource(id); break;
+      case 'delete-resource': deleteResource(id); break;
+      case 'edit-person': editPerson(id); break;
+      case 'delete-person': deletePerson(id); break;
+      default: break;
+    }
+  }
+
+  function init() {
+    $('stepper').addEventListener('click', function (e) {
+      var b = e.target.closest('.step-btn');
+      if (b) { goToStep(b.dataset.step, true); }
+    });
+    $('btn-back').addEventListener('click', function () { goToStep(state.step - 1, true); });
+    $('btn-next').addEventListener('click', function () { goToStep(state.step + 1, true); });
+
+    $('btn-new').addEventListener('click', startNew);
+    $('btn-import').addEventListener('click', function () { $('import-file').click(); });
+    $('import-file').addEventListener('change', onImportFile);
+
+    $('resource-form').addEventListener('submit', onResourceSubmit);
+    $('r-cancel').addEventListener('click', resetResourceForm);
+    $('resource-tbody').addEventListener('click', tableClick);
+
+    $('person-form').addEventListener('submit', onPersonSubmit);
+    $('p-cancel').addEventListener('click', resetPersonForm);
+    $('people-tbody').addEventListener('click', tableClick);
+    $('p-search').addEventListener('input', renderPeople);
+
+    $('btn-export').addEventListener('click', exportJson);
+    $('btn-print-people').addEventListener('click', printPeopleList);
+    $('btn-print-resources').addEventListener('click', printResourceList);
+    $('btn-print-onboard').addEventListener('click', function () { printChecklists('onboarding'); });
+    $('btn-print-offboard').addEventListener('click', function () { printChecklists('offboarding'); });
+
+    window.addEventListener('afterprint', function () { $('print-area').replaceChildren(); });
+    window.addEventListener('beforeunload', function (e) {
+      if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    goToStep(0, false);
+  }
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }
+}());
+</script>
+</body>
+</html>
