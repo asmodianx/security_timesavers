@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Kg4dIyfmddbHYHifaBHPK3uXV7aCsDSgLEHv2MuYQFw='; style-src 'sha256-vSSY3zXWaLUP6cmNmt5TslfhkAAxBdALH71GYqs4IcY='; img-src 'none'; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CMDB Lite – Asset Register</title>
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f5f6f8;--panel:#ffffff;--text:#1b1f24;--muted:#5b6470;--border:#d5d9e0;
+  --accent:#0b57d0;--accent-text:#ffffff;--danger:#b3261e;--warn-bg:#fff4ce;--warn-text:#4a3b00;
+  --row-hover:#eef3fd;--row-sel:#dce7fb;--chip:#e8ecf3;--focus:#0b57d0;
+  --crit:#b3261e;--high:#c25e00;--med:#7a6400;--low:#2e7d32;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#15181c;--panel:#1e2228;--text:#e6e9ee;--muted:#a3acb8;--border:#363c45;
+    --accent:#8ab4f8;--accent-text:#0b1a33;--danger:#f2b8b5;--warn-bg:#3d3200;--warn-text:#ffe08a;
+    --row-hover:#252b34;--row-sel:#2c3a52;--chip:#2c323b;--focus:#8ab4f8;
+    --crit:#f2b8b5;--high:#ffb77a;--med:#e6d16b;--low:#8fd694;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+h1{font-size:1.25rem;margin:0}
+h2{font-size:1.1rem;margin:0 0 .5rem}
+h3{font-size:.95rem;margin:1rem 0 .4rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.4rem .75rem;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+button.danger{color:var(--danger);border-color:var(--danger)}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+input,select,textarea{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.4rem .5rem;width:100%;min-width:0}
+textarea{resize:vertical;min-height:4.2rem}
+label{display:block;font-weight:600;font-size:.85rem}
+label>input,label>select,label>textarea{margin-top:.2rem;font-weight:400}
+.muted{color:var(--muted)}
+.visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.topbar{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;padding:.75rem 1rem;background:var(--panel);border-bottom:1px solid var(--border)}
+.brand{display:flex;gap:.6rem;align-items:baseline}
+.actions{display:flex;flex-wrap:wrap;gap:.4rem}
+.banner{margin:0;padding:.5rem 1rem;background:var(--warn-bg);color:var(--warn-text);display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:1rem;padding:1rem}
+@media (max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
+.list-pane,.detail-pane{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:1rem;min-width:0}
+.search{display:grid;gap:.6rem}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.5rem;align-items:end}
+.table-wrap{overflow:auto;max-height:65vh;border:1px solid var(--border);border-radius:6px;margin-top:.5rem}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:.35rem .5rem;border-bottom:1px solid var(--border);vertical-align:top}
+thead th{position:sticky;top:0;background:var(--panel);z-index:1;white-space:nowrap}
+th button{border:0;background:none;padding:0;font-weight:700}
+tbody tr:hover{background:var(--row-hover)}
+tbody tr.selected{background:var(--row-sel)}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;text-align:left;font-weight:600}
+.chip{display:inline-block;background:var(--chip);border:1px solid var(--border);border-radius:999px;padding:0 .5rem;margin:0 .25rem .25rem 0;font-size:.8rem}
+button.chip:hover{border-color:var(--accent)}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.85em;overflow-wrap:anywhere}
+.crit-Critical{color:var(--crit);font-weight:700}.crit-High{color:var(--high);font-weight:700}
+.crit-Medium{color:var(--med)}.crit-Low{color:var(--low)}
+.detail-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+dl.kv{display:grid;grid-template-columns:minmax(110px,35%) minmax(0,1fr);gap:.25rem .75rem;margin:0}
+dl.kv dt{color:var(--muted);font-weight:600}
+dl.kv dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.status{margin:0 1rem 1rem;min-height:1.4rem}
+.status.error{color:var(--danger);font-weight:600}
+.help code{background:var(--chip);padding:0 .25rem;border-radius:4px}
+.help ul{padding-left:1.2rem}
+dialog{border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text);padding:0;width:min(920px,96vw);max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg-body{padding:1rem 1.25rem;overflow:auto;max-height:calc(92vh - 4rem)}
+.dlg-foot{display:flex;justify-content:flex-end;gap:.5rem;padding:.75rem 1.25rem;border-top:1px solid var(--border)}
+fieldset{border:1px solid var(--border);border-radius:8px;margin:0 0 1rem;padding:.75rem}
+legend{font-weight:700;padding:0 .3rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.6rem}
+.grid .wide{grid-column:1/-1}
+.hint{font-weight:400;color:var(--muted);font-size:.8rem}
+.errors{color:var(--danger);margin:0 0 .75rem}
+.errors:empty{display:none}
+.custom-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:.4rem;margin-bottom:.4rem;align-items:end}
+.radio-list label{font-weight:400;display:flex;gap:.5rem;align-items:center;margin:.25rem 0}
+.radio-list input{width:auto}
+.check{display:flex;gap:.5rem;align-items:flex-start;font-weight:400}
+.check input{width:auto;margin-top:.2rem}
+.result-list{max-height:14rem;overflow:auto;padding-left:1.2rem}
+.report{display:none}
+@media print{
+  @page{margin:12mm}
+  body{background:#fff;color:#000;font-size:10.5pt}
+  .app,dialog{display:none!important}
+  .report{display:block!important;color:#000}
+  .report table{font-size:9pt}
+  .report th,.report td{border-bottom:1px solid #999;color:#000}
+  .report thead{display:table-header-group}
+  .report tr{break-inside:avoid}
+  .report dl.kv dt{color:#333}
+  .rpt-mark{text-align:center;font-weight:700;letter-spacing:.08em;border:2px solid #000;padding:2pt;margin:0 0 8pt}
+  .rpt-head h1{font-size:16pt;margin:0 0 4pt}
+  .rpt-meta{margin:0 0 10pt}
+  .rpt-asset{border-top:2px solid #000;padding-top:6pt;margin-top:10pt}
+  .rpt-asset+.rpt-asset{break-before:page}
+  .rpt-asset h3{break-after:avoid}
+  .rpt-asset dl.kv dt,.rpt-asset dl.kv dd{break-inside:avoid}
+  .rpt-asset h2{font-size:13pt;margin:0 0 4pt}
+  .rpt-asset h3{color:#333;margin:6pt 0 2pt;font-size:9.5pt}
+  .chip{border-color:#999;background:#fff}
+  .rpt-foot{margin-top:12pt;font-size:8.5pt;color:#333}
+}
+.pre,.mono-pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topbar">
+    <div class="brand"><h1>CMDB Lite</h1><span class="muted" id="appVersion"></span></div>
+    <nav class="actions" aria-label="Primary actions">
+      <button type="button" id="btnNew" class="primary">New asset</button>
+      <button type="button" id="btnImport">Import JSON</button>
+      <button type="button" id="btnExportAll">Export all</button>
+      <button type="button" id="btnExportFiltered">Export filtered</button>
+      <button type="button" id="btnReport">Print / PDF report</button>
+      <button type="button" id="btnSettings">Settings</button>
+    </nav>
+  </header>
+
+  <div id="dirtyBanner" class="banner" role="note" hidden>
+    <span>Unsaved changes are held only in this browser tab. Export to a JSON file to keep them.</span>
+    <button type="button" id="btnBannerExport">Export all now</button>
+  </div>
+
+  <main class="layout">
+    <section class="list-pane" aria-labelledby="listHeading">
+      <h2 id="listHeading">Assets</h2>
+      <form id="searchForm" class="search" role="search" autocomplete="off">
+        <label for="q">Search <span class="hint">(free text and field:value filters — see Search help)</span>
+          <input id="q" type="search" maxlength="500" spellcheck="false" placeholder="e.g. web tag:pci ip:10.20.0.0/16 -status:retired">
+        </label>
+        <div class="filters">
+          <label>Type<select id="fType"></select></label>
+          <label>Status<select id="fStatus"></select></label>
+          <label>Environment<select id="fEnvironment"></select></label>
+          <label>Criticality<select id="fCriticality"></select></label>
+          <label>Classification<select id="fClassification"></select></label>
+          <button type="button" id="btnClearFilters">Clear search</button>
+        </div>
+      </form>
+      <p id="resultCount" class="muted" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table id="assetTable">
+          <caption class="visually-hidden">Asset search results</caption>
+          <thead>
+            <tr>
+              <th scope="col" data-col="name"><button type="button" data-sort="name">Name</button></th>
+              <th scope="col" data-col="type"><button type="button" data-sort="type">Type</button></th>
+              <th scope="col" data-col="status"><button type="button" data-sort="status">Status</button></th>
+              <th scope="col" data-col="environment"><button type="button" data-sort="environment">Env</button></th>
+              <th scope="col" data-col="criticality"><button type="button" data-sort="criticality">Criticality</button></th>
+              <th scope="col">IP addresses</th>
+              <th scope="col">Domains</th>
+              <th scope="col">Tags</th>
+              <th scope="col" data-col="updatedAt"><button type="button" data-sort="updatedAt">Updated</button></th>
+            </tr>
+          </thead>
+          <tbody id="assetRows"></tbody>
+        </table>
+      </div>
+      <p id="emptyState" class="muted" hidden>No assets match. Use <strong>New asset</strong> or <strong>Import JSON</strong> to add records.</p>
+      <details class="help">
+        <summary>Search help</summary>
+        <ul>
+          <li>All terms must match (AND). Prefix a term with <code>-</code> to exclude it. Use quotes for phrases: <code>loc:"Room 101"</code>.</li>
+          <li>Free text searches every field, including contacts, tags and custom fields.</li>
+          <li>Fields: <code>name:</code> <code>type:</code> <code>status:</code> <code>env:</code> <code>crit:</code> <code>class:</code> <code>tag:</code> (exact) <code>ip:</code> <code>domain:</code> <code>host:</code> <code>mac:</code> <code>contact:</code> <code>owner:</code> <code>dept:</code> <code>loc:</code> <code>os:</code> <code>vendor:</code> <code>serial:</code> <code>id:</code> <code>custom:</code></li>
+          <li><code>ip:</code> accepts an IPv4 CIDR for range matching (<code>ip:10.20.0.0/16</code>); otherwise it matches the start of the address (<code>ip:192.168.1.</code>).</li>
+          <li><code>custom:</code> accepts <code>custom:Rack</code> (field exists) or <code>custom:Rack=B12</code> (field contains value).</li>
+          <li>Click a tag chip to add it to the search.</li>
+        </ul>
+      </details>
+    </section>
+
+    <aside class="detail-pane" id="detailPane" aria-labelledby="detailHeading" aria-live="polite"></aside>
+  </main>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</div>
+
+<div id="report" class="report"></div>
+
+<!-- Asset editor -->
+<dialog id="dlgEdit" aria-labelledby="editTitle">
+  <form id="editForm" novalidate>
+    <div class="dlg-body">
+      <h2 id="editTitle">Asset</h2>
+      <div id="editErrors" class="errors" role="alert"></div>
+
+      <fieldset><legend>Identity</legend>
+        <div class="grid">
+          <label class="wide">Name <span class="hint">(required)</span><input id="e_name" maxlength="200" required></label>
+          <label>Asset tag<input id="e_assetTag" maxlength="64"></label>
+          <label>Type<select id="e_type"></select></label>
+          <label>Status<select id="e_status"></select></label>
+          <label>Environment<select id="e_environment"></select></label>
+          <label>Criticality<select id="e_criticality"></select></label>
+          <label>Data classification<select id="e_classification"></select></label>
+          <label class="wide">Description<textarea id="e_description" maxlength="4000"></textarea></label>
+        </div>
+      </fieldset>
+
+      <fieldset><legend>Network</legend>
+        <div class="grid">
+          <label>Hostname / FQDN<input id="e_hostname" maxlength="253" spellcheck="false"></label>
+          <label>Domains <span class="hint">(one per line or comma separated; IDNs in punycode)</span><textarea id="e_domains" spellcheck="false"></textarea></label>
+          <label>IP addresses <span class="hint">(IPv4/IPv6, optional /CIDR)</span><textarea id="e_ipAddresses" spellcheck="false"></textarea></label>
+          <label>MAC addresses<textarea id="e_macAddresses" spellcheck="false"></textarea></label>
+        </div>
+      </fieldset>
+
+      <fieldset><legend>Platform, location and lifecycle</legend>
+        <div class="grid">
+          <label>Operating system / platform<input id="e_os" maxlength="200"></label>
+          <label>Manufacturer / vendor<input id="e_manufacturer" maxlength="200"></label>
+          <label>Model<input id="e_model" maxlength="200"></label>
+          <label>Serial number<input id="e_serialNumber" maxlength="200" spellcheck="false"></label>
+          <label>Location<input id="e_location" maxlength="200"></label>
+          <label>Department / unit<input id="e_department" maxlength="200"></label>
+          <label>Last reviewed<input id="e_lastReviewed" type="date"></label>
+          <label>End of support<input id="e_endOfSupport" type="date"></label>
+        </div>
+      </fieldset>
+
+      <fieldset><legend>Contacts</legend>
+        <div class="grid">
+          <label>Business owner name<input id="e_bo_name" maxlength="120"></label>
+          <label>Business owner email<input id="e_bo_email" type="email" maxlength="254" spellcheck="false"></label>
+          <label>Business owner phone<input id="e_bo_phone" type="tel" maxlength="40"></label>
+          <label>Admin contact name<input id="e_ad_name" maxlength="120"></label>
+          <label>Admin contact email<input id="e_ad_email" type="email" maxlength="254" spellcheck="false"></label>
+          <label>Admin contact phone<input id="e_ad_phone" type="tel" maxlength="40"></label>
+          <label>Technical contact name<input id="e_te_name" maxlength="120"></label>
+          <label>Technical contact email<input id="e_te_email" type="email" maxlength="254" spellcheck="false"></label>
+          <label>Technical contact phone<input id="e_te_phone" type="tel" maxlength="40"></label>
+        </div>
+      </fieldset>
+
+      <fieldset><legend>Tags and custom fields</legend>
+        <label>Tags <span class="hint">(comma separated; letters, numbers, space and _ . : / - ; max 50)</span><input id="e_tags" maxlength="3000" spellcheck="false"></label>
+        <h3>Custom fields</h3>
+        <div id="customRows"></div>
+        <button type="button" id="btnAddCustom">Add custom field</button>
+      </fieldset>
+
+      <fieldset><legend>Notes</legend>
+        <label for="e_notes" class="visually-hidden">Notes</label>
+        <textarea id="e_notes" maxlength="4000"></textarea>
+      </fieldset>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" id="btnEditCancel">Cancel</button>
+      <button type="submit" class="primary">Save asset</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Import -->
+<dialog id="dlgImport" aria-labelledby="importTitle">
+  <form id="importForm" novalidate>
+    <div class="dlg-body">
+      <h2 id="importTitle">Import assets from JSON</h2>
+      <p class="muted">Files are read locally and never uploaded. Maximum 10 MB and 50,000 assets. Every record is validated; invalid records are rejected and listed, never silently altered.</p>
+      <label>JSON file<input id="importFile" type="file" accept=".json,application/json"></label>
+      <fieldset class="radio-list"><legend>Import mode</legend>
+        <label><input type="radio" name="importMode" value="merge" checked> Merge — add new assets and overwrite existing assets with the same ID</label>
+        <label><input type="radio" name="importMode" value="replace"> Replace — remove all current assets, then load the file</label>
+      </fieldset>
+      <div id="importResult" aria-live="polite"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" id="btnImportClose">Close</button>
+      <button type="submit" class="primary">Import</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Report -->
+<dialog id="dlgReport" aria-labelledby="reportTitle">
+  <form id="reportForm" novalidate>
+    <div class="dlg-body">
+      <h2 id="reportTitle">Print / PDF report</h2>
+      <p class="muted">Opens the browser print dialog. Choose <strong>Save as PDF</strong> (or Microsoft Print to PDF) as the destination.</p>
+      <fieldset class="radio-list"><legend>Report type</legend>
+        <label><input type="radio" name="rType" value="selected" id="rTypeSelected"> Selected asset — full detail</label>
+        <label><input type="radio" name="rType" value="detail" checked> Current search results — full detail per asset</label>
+        <label><input type="radio" name="rType" value="summary"> Current search results — inventory summary table</label>
+        <label><input type="radio" name="rType" value="contacts"> Current search results — contacts directory</label>
+      </fieldset>
+      <div class="grid">
+        <label>Report title<input id="r_title" maxlength="120" value="Asset Report"></label>
+        <label>Handling marking<input id="r_marking" maxlength="80" value="INTERNAL USE ONLY"></label>
+        <label>Prepared by<input id="r_preparedBy" maxlength="120"></label>
+      </div>
+      <p id="reportScope" class="muted"></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" id="btnReportCancel">Cancel</button>
+      <button type="submit" class="primary">Print / Save as PDF</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Settings -->
+<dialog id="dlgSettings" aria-labelledby="settingsTitle">
+  <div class="dlg-body">
+    <h2 id="settingsTitle">Settings</h2>
+    <label class="check"><input type="checkbox" id="setPersist">
+      <span>Remember assets in this browser (localStorage).<br>
+      <span class="hint">Off by default. Browser storage is not encrypted and is readable by anyone with access to this browser profile. Do not enable for restricted data or on shared computers. JSON export remains the system of record.</span></span>
+    </label>
+    <h3>Data</h3>
+    <p class="muted" id="settingsStats"></p>
+    <button type="button" id="btnDeleteAll" class="danger">Delete all assets…</button>
+  </div>
+  <div class="dlg-foot"><button type="button" id="btnSettingsClose">Close</button></div>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ======================= Constants ======================= */
+  const APP = Object.freeze({ name: 'CMDB Lite', version: '1.0.0', schema: 'cmdb-lite.assets', schemaVersion: 1 });
+  const LIMITS = Object.freeze({
+    importBytes: 10 * 1024 * 1024, assets: 50000, rows: 500,
+    name: 200, short: 200, tag64: 64, contactName: 120, email: 254, phone: 40,
+    text: 4000, listItems: 100, tags: 50, tagLen: 50, customFields: 50, customKey: 50, customVal: 500,
+    query: 500, queryTokens: 25, rejectShown: 100
+  });
+  const ENUMS = Object.freeze({
+    type: ['Server', 'Virtual Machine', 'Workstation', 'Laptop', 'Mobile Device', 'Network Device', 'Firewall',
+      'Load Balancer', 'Storage', 'Database', 'Application', 'Web Site', 'Cloud Resource', 'Container/Cluster',
+      'IoT/OT Device', 'Printer', 'Other'],
+    status: ['Planned', 'Active', 'Maintenance', 'Inactive', 'Retired', 'Disposed', 'Unknown'],
+    environment: ['Production', 'Staging', 'Test', 'Development', 'Disaster Recovery', 'Lab', 'Unknown'],
+    criticality: ['Critical', 'High', 'Medium', 'Low', 'Unknown'],
+    classification: ['Restricted', 'Confidential', 'Internal', 'Public', 'Unknown']
+  });
+  const DEFAULTS = Object.freeze({ type: 'Other', status: 'Unknown', environment: 'Unknown', criticality: 'Unknown', classification: 'Unknown' });
+  const CONTACTS = Object.freeze([
+    { key: 'businessOwner', label: 'Business owner', prefix: 'bo' },
+    { key: 'adminContact', label: 'Admin contact', prefix: 'ad' },
+    { key: 'technicalContact', label: 'Technical contact', prefix: 'te' }
+  ]);
+  const STORE_KEY = 'cmdbLite.data.v1';
+  const SETTINGS_KEY = 'cmdbLite.settings.v1';
+
+  // Control, zero-width and bidirectional-override characters (log/display spoofing, "Trojan Source").
+  const CTRL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
+  const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+  const TAG_RE = /^[A-Za-z0-9 _.:\/-]{1,50}$/;
+  const CF_KEY_RE = /^[A-Za-z0-9 _.-]{1,50}$/;
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+  const EMAIL_LOCAL_RE = /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]{1,64}$/;
+  const PHONE_RE = /^\+?[0-9().\-\s]{3,32}(\s*(x|ext\.?)\s*[0-9]{1,6})?$/i;
+  const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const CRIT_RANK = { Critical: 0, High: 1, Medium: 2, Low: 3, Unknown: 4 };
+
+  /* ======================= State ======================= */
+  let assets = new Map();          // id -> frozen asset
+  let selectedId = null;
+  let editingId = null;            // id being edited (null = new)
+  let dirty = false;               // changes since last full export
+  let settings = { persist: false };
+  let sortState = { key: 'name', dir: 1 };
+  let lastFiltered = [];
+  const hayCache = new WeakMap();
+
+  /* ======================= DOM helpers ======================= */
+  const $ = (id) => document.getElementById(id);
+  const ALLOWED_PROPS = new Set(['id', 'type', 'value', 'checked', 'name', 'hidden', 'disabled', 'maxLength', 'placeholder']);
+  const ALLOWED_ATTRS = new Set(['role', 'scope', 'colspan', 'title', 'for']);
+
+  // Safe element builder: text only via textContent / text nodes; no HTML string sinks are used anywhere.
+  function el(tag, props, children) {
+    const n = document.createElement(tag);
+    if (props) {
+      for (const k of Object.keys(props)) {
+        const v = props[k];
+        if (v === undefined || v === null) continue;
+        if (k === 'class') n.className = v;
+        else if (k === 'text') n.textContent = String(v);
+        else if (k === 'data') { for (const d of Object.keys(v)) n.dataset[d] = String(v[d]); }
+        else if (k.startsWith('aria-') || ALLOWED_ATTRS.has(k)) n.setAttribute(k, String(v));
+        else if (ALLOWED_PROPS.has(k)) n[k] = v;
+        else throw new Error('el(): property not allowed: ' + k);
+      }
+    }
+    if (children !== undefined && children !== null) {
+      for (const c of [].concat(children)) {
+        if (c === null || c === undefined || c === false) continue;
+        n.append(c instanceof Node ? c : String(c));
+      }
+    }
+    return n;
+  }
+
+  function setStatus(msg, isError) {
+    const s = $('status');
+    s.textContent = msg;
+    s.classList.toggle('error', !!isError);
+  }
+
+  /* ======================= Validation & sanitising ======================= */
+  const isPlainObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const getOwn = (o, k) => (isPlainObj(o) && Object.prototype.hasOwnProperty.call(o, k)) ? o[k] : undefined;
+  const trunc = (s, n) => { s = String(s); n = n || 60; return s.length > n ? s.slice(0, n) + '…' : s; };
+
+  function cleanStr(v, multiline) {
+    let s = String(v).normalize('NFC').replace(CTRL_RE, '');
+    s = multiline ? s.replace(/\r\n?/g, '\n') : s.replace(/[\r\n\t]+/g, ' ');
+    return s.trim();
+  }
+
+  function isIPv4(s) {
+    const p = s.split('.');
+    return p.length === 4 && p.every((x) => /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(x));
+  }
+  function isIPv6(s) {
+    if (s.length < 2 || s.length > 45) return false;
+    let str = s;
+    if (str.indexOf('.') !== -1) {
+      const lc = str.lastIndexOf(':');
+      if (lc === -1 || !isIPv4(str.slice(lc + 1))) return false;
+      str = str.slice(0, lc + 1) + '0:0';
+    }
+    const hex = /^[0-9a-f]{1,4}$/i;
+    const parts = (x) => (x === '' ? [] : x.split(':'));
+    const dbl = str.split('::');
+    if (dbl.length > 2) return false;
+    if (dbl.length === 2) {
+      const a = parts(dbl[0]), b = parts(dbl[1]);
+      return a.concat(b).every((g) => hex.test(g)) && a.length + b.length <= 7;
+    }
+    const g = parts(str);
+    return g.length === 8 && g.every((x) => hex.test(x));
+  }
+  function isIP(s) {
+    const parts = s.split('/');
+    if (parts.length > 2) return false;
+    const addr = parts[0];
+    const v4 = isIPv4(addr), v6 = !v4 && isIPv6(addr);
+    if (!v4 && !v6) return false;
+    if (parts.length === 2) {
+      if (!/^\d{1,3}$/.test(parts[1])) return false;
+      const b = Number(parts[1]);
+      return v4 ? b <= 32 : b <= 128;
+    }
+    return true;
+  }
+  function normDomain(s) { s = s.toLowerCase(); return s.endsWith('.') ? s.slice(0, -1) : s; }
+  function isDomain(s, allowWildcard) {
+    if (s.length < 1 || s.length > 253) return false;
+    const labels = s.split('.');
+    return labels.every((l, i) =>
+      (allowWildcard && i === 0 && l === '*' && labels.length > 1) ||
+      /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?$/.test(l));
+  }
+  function isEmail(s) {
+    if (s.length > LIMITS.email) return false;
+    const at = s.lastIndexOf('@');
+    if (at < 1) return false;
+    const local = s.slice(0, at), dom = s.slice(at + 1);
+    return EMAIL_LOCAL_RE.test(local) && !local.startsWith('.') && !local.endsWith('.') &&
+      local.indexOf('..') === -1 && dom.indexOf('.') !== -1 && isDomain(dom, false);
+  }
+  function normMac(s) {
+    const hex = s.replace(/[:\-.]/g, '').toLowerCase();
+    if (!/^[0-9a-f]{12}$/.test(hex)) return s; // left unchanged -> fails validation
+    if (!/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(s) && !/^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(s) && !/^[0-9a-f]{12}$/i.test(s)) return s;
+    return hex.match(/../g).join(':');
+  }
+  const isMac = (s) => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(s);
+  function isDate(s) {
+    if (!DATE_RE.test(s)) return false;
+    const d = new Date(s + 'T00:00:00Z');
+    return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  }
+
+  function newId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    const b = new Uint8Array(16);
+    window.crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+
+  /**
+   * Builds a new asset object from untrusted input using an allow-list of fields.
+   * Unknown properties are dropped; any invalid value rejects the record (no silent alteration
+   * beyond whitespace/control-character removal, case normalisation of network identifiers and de-duplication).
+   */
+  function normalizeAsset(raw) {
+    const errors = [];
+    if (!isPlainObj(raw)) return { asset: null, errors: ['Record is not a JSON object.'] };
+
+    function takeStr(v, label, max, opt) {
+      opt = opt || {};
+      if (v === undefined || v === null) v = '';
+      if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') {
+        errors.push(label + ' must be text.'); return '';
+      }
+      const s = cleanStr(v, opt.multiline);
+      if (opt.required && !s) errors.push(label + ' is required.');
+      if (s.length > max) errors.push(label + ' exceeds ' + max + ' characters.');
+      return s;
+    }
+    const str = (key, label, max, opt) => takeStr(getOwn(raw, key), label, max, opt);
+    function en(key, label) {
+      const s = takeStr(getOwn(raw, key), label, 60);
+      if (!s) return DEFAULTS[key];
+      const m = ENUMS[key].find((x) => x.toLowerCase() === s.toLowerCase());
+      if (!m) { errors.push(label + ' "' + trunc(s, 40) + '" is not an allowed value.'); return DEFAULTS[key]; }
+      return m;
+    }
+    function list(key, label, splitRe, max, normalize, validate) {
+      const v = getOwn(raw, key);
+      let items;
+      if (v === undefined || v === null || v === '') items = [];
+      else if (Array.isArray(v)) items = v;
+      else if (typeof v === 'string') items = v.split(splitRe);
+      else { errors.push(label + ' must be a list.'); return []; }
+      if (items.length > max * 4) { errors.push(label + ' has too many entries.'); return []; }
+      const out = [], seen = new Set();
+      for (const it of items) {
+        if (typeof it !== 'string' && typeof it !== 'number') { errors.push(label + ' contains a non-text entry.'); continue; }
+        let s = cleanStr(it, false);
+        if (!s) continue;
+        if (normalize) s = normalize(s);
+        if (!validate(s)) { errors.push(label + ': "' + trunc(s, 60) + '" is not valid.'); continue; }
+        const k = s.toLowerCase();
+        if (seen.has(k)) continue;
+        seen.add(k); out.push(s);
+      }
+      if (out.length > max) errors.push(label + ' exceeds ' + max + ' entries.');
+      return out;
+    }
+    function contact(key, label) {
+      const v = getOwn(raw, key);
+      const c = { name: '', email: '', phone: '' };
+      if (v === undefined || v === null) return c;
+      if (!isPlainObj(v)) { errors.push(label + ' must be an object.'); return c; }
+      c.name = takeStr(getOwn(v, 'name'), label + ' name', LIMITS.contactName);
+      c.email = takeStr(getOwn(v, 'email'), label + ' email', LIMITS.email).toLowerCase();
+      if (c.email && !isEmail(c.email)) errors.push(label + ' email "' + trunc(c.email, 60) + '" is not valid.');
+      c.phone = takeStr(getOwn(v, 'phone'), label + ' phone', LIMITS.phone);
+      if (c.phone && !PHONE_RE.test(c.phone)) errors.push(label + ' phone "' + trunc(c.phone, 40) + '" is not valid.');
+      return c;
+    }
+    function date(key, label) {
+      const s = str(key, label, 10);
+      if (s && !isDate(s)) { errors.push(label + ' must be a valid YYYY-MM-DD date.'); return ''; }
+      return s;
+    }
+    function ts(key) {
+      const v = getOwn(raw, key);
+      if (typeof v === 'string' && v.length <= 40 && ISO_RE.test(v) && !isNaN(Date.parse(v))) return new Date(v).toISOString();
+      return null;
+    }
+
+    let id = str('id', 'ID', 64);
+    if (!id) id = newId();
+    else if (!ID_RE.test(id)) errors.push('ID "' + trunc(id, 40) + '" contains invalid characters.');
+
+    const a = {
+      id: id,
+      name: str('name', 'Name', LIMITS.name, { required: true }),
+      assetTag: str('assetTag', 'Asset tag', LIMITS.tag64),
+      type: en('type', 'Type'),
+      status: en('status', 'Status'),
+      environment: en('environment', 'Environment'),
+      criticality: en('criticality', 'Criticality'),
+      classification: en('classification', 'Classification'),
+      description: str('description', 'Description', LIMITS.text, { multiline: true }),
+      hostname: normDomain(str('hostname', 'Hostname', 253)),
+      domains: list('domains', 'Domains', /[\s,;]+/, LIMITS.listItems, normDomain, (s) => isDomain(s, true)),
+      ipAddresses: list('ipAddresses', 'IP addresses', /[\s,;]+/, LIMITS.listItems, (s) => s.toLowerCase(), isIP),
+      macAddresses: list('macAddresses', 'MAC addresses', /[\s,;]+/, LIMITS.listItems, normMac, isMac),
+      os: str('os', 'Operating system', LIMITS.short),
+      manufacturer: str('manufacturer', 'Manufacturer', LIMITS.short),
+      model: str('model', 'Model', LIMITS.short),
+      serialNumber: str('serialNumber', 'Serial number', LIMITS.short),
+      location: str('location', 'Location', LIMITS.short),
+      department: str('department', 'Department', LIMITS.short),
+      lastReviewed: date('lastReviewed', 'Last reviewed'),
+      endOfSupport: date('endOfSupport', 'End of support'),
+      businessOwner: contact('businessOwner', 'Business owner'),
+      adminContact: contact('adminContact', 'Admin contact'),
+      technicalContact: contact('technicalContact', 'Technical contact'),
+      tags: list('tags', 'Tags', /[,\n]+/, LIMITS.tags, null, (s) => TAG_RE.test(s)),
+      customFields: [],
+      notes: str('notes', 'Notes', LIMITS.text, { multiline: true }),
+      createdAt: null,
+      updatedAt: null
+    };
+    if (a.hostname && !isDomain(a.hostname, false)) errors.push('Hostname "' + trunc(a.hostname, 60) + '" is not a valid host name.');
+
+    const cf = getOwn(raw, 'customFields');
+    if (cf !== undefined && cf !== null) {
+      let pairs = [];
+      if (Array.isArray(cf)) pairs = cf.map((p) => (isPlainObj(p) ? [getOwn(p, 'key'), getOwn(p, 'value')] : [undefined, {}]));
+      else if (isPlainObj(cf)) pairs = Object.keys(cf).map((k) => [k, cf[k]]);
+      else errors.push('Custom fields must be a list.');
+      const seen = new Set();
+      for (const pair of pairs) {
+        const key = takeStr(pair[0], 'Custom field name', LIMITS.customKey);
+        const val = takeStr(pair[1], 'Custom field value', LIMITS.customVal);
+        if (!key && !val) continue;
+        if (!key) { errors.push('A custom field value has no name.'); continue; }
+        if (!CF_KEY_RE.test(key)) { errors.push('Custom field name "' + trunc(key, 40) + '" has invalid characters.'); continue; }
+        if (seen.has(key.toLowerCase())) { errors.push('Duplicate custom field "' + trunc(key, 40) + '".'); continue; }
+        seen.add(key.toLowerCase());
+        a.customFields.push({ key: key, value: val });
+      }
+      if (a.customFields.length > LIMITS.customFields) errors.push('More than ' + LIMITS.customFields + ' custom fields.');
+    }
+
+    const now = new Date().toISOString();
+    a.createdAt = ts('createdAt') || now;
+    a.updatedAt = ts('updatedAt') || a.createdAt;
+
+    return { asset: errors.length ? null : deepFreeze(a), errors: errors };
+  }
+
+  function deepFreeze(o) {
+    for (const k of Object.keys(o)) if (o[k] && typeof o[k] === 'object') deepFreeze(o[k]);
+    return Object.freeze(o);
+  }
+
+  // JSON.parse with prototype-pollution keys stripped during parsing.
+  function safeJsonParse(text) {
+    return JSON.parse(text, function (k, v) { return BLOCKED_KEYS.has(k) ? undefined : v; });
+  }
+
+  /* ======================= Persistence (opt-in) ======================= */
+  function buildEnvelope(list) {
+    return {
+      schema: APP.schema, schemaVersion: APP.schemaVersion,
+      application: APP.name + ' ' + APP.version,
+      exportedAt: new Date().toISOString(),
+      assetCount: list.length,
+      assets: list
+    };
+  }
+  function storageAvailable() {
+    try { return typeof window.localStorage !== 'undefined' && window.localStorage !== null; } catch (e) { return false; }
+  }
+  function persist() {
+    if (!settings.persist || !storageAvailable()) return;
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(buildEnvelope(Array.from(assets.values()))));
+    } catch (e) {
+      setStatus('Could not save to browser storage (' + (e && e.name ? e.name : 'error') + '). Export to JSON to keep your data.', true);
+    }
+  }
+  function saveSettings() {
+    if (!storageAvailable()) return;
+    try {
+      if (settings.persist) localStorage.setItem(SETTINGS_KEY, JSON.stringify({ persist: true }));
+      else { localStorage.removeItem(SETTINGS_KEY); localStorage.removeItem(STORE_KEY); }
+    } catch (e) { setStatus('Browser storage is unavailable.', true); }
+  }
+  function loadFromStorage() {
+    if (!storageAvailable()) return;
+    try {
+      const s = localStorage.getItem(SETTINGS_KEY);
+      if (!s) return;
+      const parsed = safeJsonParse(s);
+      if (!isPlainObj(parsed) || parsed.persist !== true) return;
+      settings.persist = true;
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return;
+      const env = safeJsonParse(raw);
+      const list = isPlainObj(env) && Array.isArray(getOwn(env, 'assets')) ? env.assets : [];
+      let bad = 0;
+      for (const r of list.slice(0, LIMITS.assets)) {
+        const res = normalizeAsset(r);
+        if (res.asset && !assets.has(res.asset.id)) assets.set(res.asset.id, res.asset); else bad++;
+      }
+      setStatus('Loaded ' + assets.size + ' asset(s) from browser storage' + (bad ? '; ' + bad + ' stored record(s) failed validation and were skipped.' : '.'), bad > 0);
+    } catch (e) {
+      setStatus('Stored browser data could not be read and was ignored.', true);
+    }
+  }
+
+  function commit(markDirty) {
+    if (markDirty) dirty = true;
+    persist();
+    render();
+  }
+
+  /* ======================= Search ======================= */
+  function contactVals(a) {
+    const out = [];
+    for (const c of CONTACTS) { const v = a[c.key]; out.push(v.name, v.email, v.phone); }
+    return out;
+  }
+  function haystack(a) {
+    let h = hayCache.get(a);
+    if (h === undefined) {
+      h = [a.id, a.name, a.assetTag, a.type, a.status, a.environment, a.criticality, a.classification, a.description,
+        a.hostname, a.domains.join(' '), a.ipAddresses.join(' '), a.macAddresses.join(' '), a.os, a.manufacturer, a.model,
+        a.serialNumber, a.location, a.department, a.lastReviewed, a.endOfSupport, contactVals(a).join(' '),
+        a.tags.join(' '), a.customFields.map((f) => f.key + ' ' + f.value).join(' '), a.notes].join('\u0001').toLowerCase();
+      hayCache.set(a, h);
+    }
+    return h;
+  }
+  const v4ToInt = (s) => s.split('.').reduce((acc, o) => ((acc * 256) + Number(o)), 0);
+  function inCidr4(ip, cidr) {
+    const p = cidr.split('/'); const bits = Number(p[1]);
+    const size = Math.pow(2, 32 - bits);
+    const net = Math.floor(v4ToInt(p[0]) / size);
+    return Math.floor(v4ToInt(ip) / size) === net;
+  }
+  const incl = (vals, q) => vals.some((v) => v && String(v).toLowerCase().indexOf(q) !== -1);
+  const starts = (vals, q) => vals.some((v) => v && String(v).toLowerCase().startsWith(q));
+
+  const FIELD_MATCHERS = {
+    name: (a, q) => incl([a.name, a.assetTag], q),
+    type: (a, q) => starts([a.type], q),
+    status: (a, q) => starts([a.status], q),
+    env: (a, q) => starts([a.environment], q),
+    crit: (a, q) => starts([a.criticality], q),
+    class: (a, q) => starts([a.classification], q),
+    tag: (a, q) => a.tags.some((t) => t.toLowerCase() === q),
+    ip: (a, q) => {
+      if (/^[\d.]+\/\d{1,2}$/.test(q) && isIP(q) && q.indexOf(':') === -1) {
+        return a.ipAddresses.some((ip) => { const addr = ip.split('/')[0]; return isIPv4(addr) && inCidr4(addr, q); });
+      }
+      return starts(a.ipAddresses, q);
+    },
+    domain: (a, q) => incl(a.domains.concat([a.hostname]), q),
+    host: (a, q) => incl([a.hostname], q),
+    mac: (a, q) => { const n = q.replace(/[:\-.]/g, ''); return a.macAddresses.some((m) => m.replace(/:/g, '').indexOf(n) !== -1); },
+    contact: (a, q) => incl(contactVals(a), q),
+    owner: (a, q) => incl([a.businessOwner.name, a.businessOwner.email, a.department], q),
+    dept: (a, q) => incl([a.department], q),
+    loc: (a, q) => incl([a.location], q),
+    os: (a, q) => incl([a.os], q),
+    vendor: (a, q) => incl([a.manufacturer, a.model], q),
+    serial: (a, q) => incl([a.serialNumber, a.assetTag], q),
+    id: (a, q) => incl([a.id], q),
+    custom: (a, q) => {
+      const eq = q.indexOf('=');
+      const k = eq === -1 ? q : q.slice(0, eq), v = eq === -1 ? null : q.slice(eq + 1);
+      return a.customFields.some((f) => f.key.toLowerCase() === k && (v === null || f.value.toLowerCase().indexOf(v) !== -1));
+    }
+  };
+
+  function parseQuery(q) {
+    const tokens = [];
+    const re = /(-)?(?:([A-Za-z]+):)?(?:"([^"]*)"|([^\s"]+))/g;
+    let m;
+    while ((m = re.exec(q)) !== null && tokens.length < LIMITS.queryTokens) {
+      let field = m[2] ? m[2].toLowerCase() : null;
+      let value = (m[3] !== undefined ? m[3] : m[4] || '').toLowerCase();
+      if (field && !Object.prototype.hasOwnProperty.call(FIELD_MATCHERS, field)) { value = field + ':' + value; field = null; }
+      if (!value) continue;
+      tokens.push({ neg: !!m[1], field: field, value: value });
+    }
+    return tokens;
+  }
+
+  function currentFilters() {
+    return {
+      q: cleanStr($('q').value, false).slice(0, LIMITS.query),
+      type: $('fType').value, status: $('fStatus').value, environment: $('fEnvironment').value,
+      criticality: $('fCriticality').value, classification: $('fClassification').value
+    };
+  }
+
+  function applyFilters() {
+    const f = currentFilters();
+    const tokens = parseQuery(f.q);
+    const out = [];
+    for (const a of assets.values()) {
+      if (f.type && a.type !== f.type) continue;
+      if (f.status && a.status !== f.status) continue;
+      if (f.environment && a.environment !== f.environment) continue;
+      if (f.criticality && a.criticality !== f.criticality) continue;
+      if (f.classification && a.classification !== f.classification) continue;
+      let ok = true;
+      for (const t of tokens) {
+        const hit = t.field ? FIELD_MATCHERS[t.field](a, t.value) : haystack(a).indexOf(t.value) !== -1;
+        if (hit === t.neg) { ok = false; break; }
+      }
+      if (ok) out.push(a);
+    }
+    const k = sortState.key, d = sortState.dir;
+    out.sort((x, y) => {
+      let r;
+      if (k === 'criticality') r = CRIT_RANK[x.criticality] - CRIT_RANK[y.criticality];
+      else r = String(x[k]).localeCompare(String(y[k]), undefined, { numeric: true, sensitivity: 'base' });
+      if (r === 0 && k !== 'name') r = x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' });
+      return r * d;
+    });
+    lastFiltered = out;
+  }
+
+  function describeScope() {
+    const f = currentFilters();
+    const parts = [];
+    if (f.q) parts.push('search "' + f.q + '"');
+    for (const k of ['type', 'status', 'environment', 'criticality', 'classification']) if (f[k]) parts.push(k + " = " + f[k]);
+    return parts.length ? parts.join('; ') : 'all assets (no filters)';
+  }
+
+  /* ======================= Rendering ======================= */
+  const fmtDateTime = (iso) => { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleString(); };
+  const fmtDate = (iso) => { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleDateString(); };
+  function compactList(list, n) {
+    if (!list.length) return '';
+    return list.slice(0, n).join(', ') + (list.length > n ? ' (+' + (list.length - n) + ')' : '');
+  }
+
+  function render() {
+    applyFilters();
+    renderTable();
+    renderDetail();
+    $('dirtyBanner').hidden = !(dirty && !settings.persist && assets.size > 0);
+    $('btnExportFiltered').disabled = lastFiltered.length === 0;
+  }
+
+  function renderTable() {
+    const rows = [];
+    const shown = lastFiltered.slice(0, LIMITS.rows);
+    for (const a of shown) {
+      const tagCell = el('td', null, a.tags.slice(0, 6).map((t) =>
+        el('button', { type: 'button', class: 'chip', text: t, data: { tag: t }, title: 'Add tag:' + t + ' to search' })));
+      if (a.tags.length > 6) tagCell.append(el('span', { class: 'muted', text: '+' + (a.tags.length - 6) }));
+      const tr = el('tr', { class: a.id === selectedId ? 'selected' : '' }, [
+        el('td', null, el('button', { type: 'button', class: 'linkbtn', text: a.name, data: { id: a.id },
+          'aria-current': a.id === selectedId ? 'true' : null })),
+        el('td', { text: a.type }),
+        el('td', { text: a.status }),
+        el('td', { text: a.environment }),
+        el('td', { class: 'crit-' + a.criticality, text: a.criticality }),
+        el('td', { class: 'mono', text: compactList(a.ipAddresses, 3) }),
+        el('td', { class: 'mono', text: compactList(a.domains, 2) }),
+        tagCell,
+        el('td', { text: fmtDate(a.updatedAt) })
+      ]);
+      rows.push(tr);
+    }
+    $('assetRows').replaceChildren.apply($('assetRows'), rows);
+    const total = assets.size, n = lastFiltered.length;
+    let msg = n + ' of ' + total + ' asset' + (total === 1 ? '' : 's') + ' shown';
+    if (n > LIMITS.rows) msg += ' — table limited to the first ' + LIMITS.rows + '; refine the search (exports and reports include all ' + n + ')';
+    $('resultCount').textContent = msg + '.';
+    $('emptyState').hidden = n !== 0;
+    for (const th of document.querySelectorAll('#assetTable thead th[data-col]')) {
+      if (th.dataset.col === sortState.key) th.setAttribute('aria-sort', sortState.dir === 1 ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
+    }
+  }
+
+  function kvList(pairs) {
+    const dl = el('dl', { class: 'kv' });
+    for (const p of pairs) {
+      dl.append(el('dt', { text: p[0] }), el('dd', { class: p[2] || null, text: p[1] === '' || p[1] === null ? '—' : p[1] }));
+    }
+    return dl;
+  }
+  function contactText(c) {
+    return [c.name, c.email, c.phone].filter(Boolean).join('\n');
+  }
+  // Shared asset body used by both the detail pane and printed detail reports.
+  function assetSections(a, headingTag) {
+    const h = (t) => el(headingTag, { text: t });
+    const out = [
+      h('Overview'),
+      kvList([['Asset tag', a.assetTag], ['Type', a.type], ['Status', a.status], ['Environment', a.environment],
+        ['Criticality', a.criticality], ['Classification', a.classification], ['Description', a.description]]),
+      h('Network'),
+      kvList([['Hostname', a.hostname, 'mono'], ['Domains', a.domains.join('\n'), 'mono'],
+        ['IP addresses', a.ipAddresses.join('\n'), 'mono'], ['MAC addresses', a.macAddresses.join('\n'), 'mono']]),
+      h('Platform, location and lifecycle'),
+      kvList([['OS / platform', a.os], ['Manufacturer', a.manufacturer], ['Model', a.model], ['Serial number', a.serialNumber],
+        ['Location', a.location], ['Department', a.department], ['Last reviewed', a.lastReviewed], ['End of support', a.endOfSupport]]),
+      h('Contacts'),
+      kvList(CONTACTS.map((c) => [c.label, contactText(a[c.key])])),
+      h('Tags'),
+      a.tags.length ? el('div', null, a.tags.map((t) => el('span', { class: 'chip', text: t }))) : el('p', { class: 'muted', text: 'None' }),
+      h('Custom fields'),
+      a.customFields.length ? kvList(a.customFields.map((f) => [f.key, f.value])) : el('p', { class: 'muted', text: 'None' }),
+      h('Notes'),
+      el('p', { class: 'mono-pre', text: a.notes || '—' }),
+      h('Record'),
+      kvList([['ID', a.id, 'mono'], ['Created', fmtDateTime(a.createdAt)], ['Updated', fmtDateTime(a.updatedAt)]])
+    ];
+    return out;
+  }
+
+  function renderDetail() {
+    const pane = $('detailPane');
+    const a = selectedId ? assets.get(selectedId) : null;
+    if (!a) {
+      selectedId = null;
+      pane.replaceChildren(el('h2', { id: 'detailHeading', text: 'Asset detail' }),
+        el('p', { class: 'muted', text: 'Select an asset to view its details.' }));
+      return;
+    }
+    const actions = el('div', { class: 'detail-actions' }, [
+      el('button', { type: 'button', class: 'primary', text: 'Edit', data: { act: 'edit' } }),
+      el('button', { type: 'button', text: 'Duplicate', data: { act: 'dup' } }),
+      el('button', { type: 'button', text: 'Print / PDF', data: { act: 'print' } }),
+      el('button', { type: 'button', class: 'danger', text: 'Delete', data: { act: 'delete' } })
+    ]);
+    pane.replaceChildren.apply(pane, [el('h2', { id: 'detailHeading', text: a.name }), actions].concat(assetSections(a, 'h3')));
+  }
+
+  /* ======================= Editor ======================= */
+  const EDIT_SIMPLE = ['name', 'assetTag', 'type', 'status', 'environment', 'criticality', 'classification', 'description',
+    'hostname', 'os', 'manufacturer', 'model', 'serialNumber', 'location', 'department', 'lastReviewed', 'endOfSupport', 'notes'];
+  const EDIT_LISTS = ['domains', 'ipAddresses', 'macAddresses'];
+
+  function addCustomRow(key, value) {
+    const box = $('customRows');
+    if (box.children.length >= LIMITS.customFields) { setStatus('Maximum of ' + LIMITS.customFields + ' custom fields.', true); return; }
+    const kIn = el('input', { maxLength: LIMITS.customKey, value: key || '', 'aria-label': 'Custom field name' });
+    const vIn = el('input', { maxLength: LIMITS.customVal, value: value || '', 'aria-label': 'Custom field value' });
+    kIn.dataset.role = 'cf-key'; vIn.dataset.role = 'cf-val';
+    const row = el('div', { class: 'custom-row' }, [
+      el('label', null, ['Name', kIn]), el('label', null, ['Value', vIn]),
+      el('button', { type: 'button', text: 'Remove', data: { act: 'rmcf' } })
+    ]);
+    box.append(row);
+    return kIn;
+  }
+
+  function openEditor(a, duplicate) {
+    $('editErrors').replaceChildren();
+    $('customRows').replaceChildren();
+    editingId = a && !duplicate ? a.id : null;
+    $('editTitle').textContent = !a ? 'New asset' : duplicate ? 'Duplicate asset' : 'Edit asset';
+    for (const k of EDIT_SIMPLE) $('e_' + k).value = a ? a[k] : (DEFAULTS[k] || '');
+    if (a && duplicate) $('e_name').value = trunc(a.name + ' (copy)', LIMITS.name - 1).replace(/…$/, '');
+    for (const k of EDIT_LISTS) $('e_' + k).value = a ? a[k].join('\n') : '';
+    for (const c of CONTACTS) for (const f of ['name', 'email', 'phone']) $('e_' + c.prefix + '_' + f).value = a ? a[c.key][f] : '';
+    $('e_tags').value = a ? a.tags.join(', ') : '';
+    if (a) for (const f of a.customFields) addCustomRow(f.key, f.value);
+    $('dlgEdit').showModal();
+    $('e_name').focus();
+  }
+
+  function saveEditor(ev) {
+    ev.preventDefault();
+    const raw = {};
+    for (const k of EDIT_SIMPLE) raw[k] = $('e_' + k).value;
+    for (const k of EDIT_LISTS) raw[k] = $('e_' + k).value;
+    for (const c of CONTACTS) {
+      raw[c.key] = { name: $('e_' + c.prefix + '_name').value, email: $('e_' + c.prefix + '_email').value, phone: $('e_' + c.prefix + '_phone').value };
+    }
+    raw.tags = $('e_tags').value;
+    raw.customFields = Array.from($('customRows').children).map((row) => ({
+      key: row.querySelector('[data-role="cf-key"]').value, value: row.querySelector('[data-role="cf-val"]').value
+    }));
+    const existing = editingId ? assets.get(editingId) : null;
+    const now = new Date().toISOString();
+    raw.id = existing ? existing.id : newId();
+    raw.createdAt = existing ? existing.createdAt : now;
+    raw.updatedAt = now;
+    const res = normalizeAsset(raw);
+    if (!res.asset) {
+      const box = $('editErrors');
+      box.replaceChildren(el('p', { text: 'Please correct the following:' }), el('ul', null, res.errors.map((e) => el('li', { text: e }))));
+      box.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (!existing && assets.size >= LIMITS.assets) { setStatus('Asset limit (' + LIMITS.assets + ') reached.', true); return; }
+    assets.set(res.asset.id, res.asset);
+    selectedId = res.asset.id;
+    $('dlgEdit').close();
+    setStatus((existing ? 'Updated ' : 'Created ') + '"' + res.asset.name + '".');
+    commit(true);
+  }
+
+  function deleteSelected() {
+    const a = assets.get(selectedId);
+    if (!a) return;
+    if (!window.confirm('Delete asset "' + trunc(a.name, 80) + '"? This cannot be undone.')) return;
+    assets.delete(a.id);
+    selectedId = null;
+    setStatus('Deleted "' + a.name + '".');
+    commit(true);
+  }
+
+  /* ======================= Import / export ======================= */
+  function timestamp() {
+    const d = new Date(), p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  }
+  function downloadJson(obj, base) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = base.replace(/[^A-Za-z0-9_-]/g, '') + '-' + timestamp() + '.json';
+    a.rel = 'noopener';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  function exportAll() {
+    if (!assets.size) { setStatus('There are no assets to export.', true); return; }
+    downloadJson(buildEnvelope(Array.from(assets.values())), 'cmdb-assets');
+    dirty = false;
+    setStatus('Exported ' + assets.size + ' asset(s).');
+    render();
+  }
+  function exportFiltered() {
+    if (!lastFiltered.length) { setStatus('No assets match the current search.', true); return; }
+    const env = buildEnvelope(lastFiltered.slice());
+    env.scope = describeScope();
+    downloadJson(env, 'cmdb-assets-filtered');
+    setStatus('Exported ' + lastFiltered.length + ' filtered asset(s). Note: a filtered export is not a full backup.');
+  }
+
+  function showImportResult(nodes) { $('importResult').replaceChildren.apply($('importResult'), nodes); }
+
+  async function doImport(ev) {
+    ev.preventDefault();
+    const fileInput = $('importFile');
+    const f = fileInput.files && fileInput.files[0];
+    const fail = (m) => { showImportResult([el('p', { class: 'errors', text: m })]); };
+    if (!f) return fail('Choose a JSON file first.');
+    if (!/\.json$/i.test(f.name)) return fail('Only .json files are accepted.');
+    if (f.size === 0) return fail('The file is empty.');
+    if (f.size > LIMITS.importBytes) return fail('The file is larger than 10 MB.');
+    let data;
+    try { data = safeJsonParse(await f.text()); } catch (e) { return fail('The file is not valid JSON.'); }
+
+    let list;
+    if (Array.isArray(data)) list = data;
+    else if (isPlainObj(data) && Array.isArray(getOwn(data, 'assets'))) {
+      const sv = getOwn(data, 'schemaVersion'), sc = getOwn(data, 'schema');
+      if (sc !== undefined && sc !== APP.schema) return fail('Unrecognised schema identifier; expected "' + APP.schema + '".');
+      if (typeof sv === 'number' && sv > APP.schemaVersion) return fail('This file uses schema version ' + sv + ', which is newer than this app supports (' + APP.schemaVersion + ').');
+      list = data.assets;
+    } else return fail('Expected an object with an "assets" array, or an array of assets.');
+    if (list.length > LIMITS.assets) return fail('The file contains more than ' + LIMITS.assets + ' assets.');
+
+    const mode = document.querySelector('input[name="importMode"]:checked').value;
+    const accepted = [], rejected = [], seen = new Set();
+    list.forEach((r, i) => {
+      const res = normalizeAsset(r);
+      if (res.asset && seen.has(res.asset.id)) res.errors.push('Duplicate ID within the file.');
+      if (!res.asset || res.errors.length) {
+        const nm = (isPlainObj(r) && typeof getOwn(r, 'name') === 'string' && trunc(cleanStr(r.name, false), 60)) || '(no name)';
+        rejected.push({ index: i + 1, name: nm, errors: res.errors });
+      } else { seen.add(res.asset.id); accepted.push(res.asset); }
+    });
+
+    let added = 0, updated = 0;
+    if (accepted.length) {
+      if (mode === 'replace') {
+        if (assets.size && !window.confirm('Replace all ' + assets.size + ' current asset(s) with ' + accepted.length + ' valid asset(s) from the file?')) {
+          return fail('Import cancelled. No changes were made.');
+        }
+        assets = new Map(accepted.map((a) => [a.id, a]));
+        added = accepted.length;
+      } else {
+        let newCount = 0;
+        for (const a of accepted) if (!assets.has(a.id)) newCount++;
+        if (assets.size + newCount > LIMITS.assets) return fail('Merging would exceed the ' + LIMITS.assets + ' asset limit. No changes were made.');
+        for (const a of accepted) { if (assets.has(a.id)) updated++; else added++; assets.set(a.id, a); }
+      }
+      if (selectedId && !assets.has(selectedId)) selectedId = null;
+      dirty = !(mode === 'replace' && rejected.length === 0);
+      commit(false);
+    }
+
+    const nodes = [el('p', { text: 'Read ' + list.length + ' record(s) from "' + trunc(cleanStr(f.name, false), 80) + '": ' +
+      added + ' added, ' + updated + ' updated, ' + rejected.length + ' rejected.' + (accepted.length ? '' : ' No changes were made.') })];
+    if (rejected.length) {
+      nodes.push(el('p', { class: 'errors', text: 'Rejected records (not imported):' }));
+      nodes.push(el('ul', { class: 'result-list' }, rejected.slice(0, LIMITS.rejectShown).map((r) =>
+        el('li', { text: '#' + r.index + ' ' + r.name + ' — ' + r.errors.slice(0, 5).join(' ') + (r.errors.length > 5 ? ' …' : '') }))));
+      if (rejected.length > LIMITS.rejectShown) nodes.push(el('p', { class: 'muted', text: '…and ' + (rejected.length - LIMITS.rejectShown) + ' more.' }));
+    }
+    showImportResult(nodes);
+    setStatus('Import complete: ' + added + ' added, ' + updated + ' updated, ' + rejected.length + ' rejected.', rejected.length > 0);
+    fileInput.value = '';
+  }
+
+  /* ======================= Reports (print to PDF) ======================= */
+  let savedTitle = null;
+  function buildReport(kind, opts) {
+    const list = kind === 'selected' ? [assets.get(selectedId)].filter(Boolean) : lastFiltered.slice();
+    const root = $('report');
+    const marking = opts.marking;
+    const parts = [];
+    if (marking) parts.push(el('div', { class: 'rpt-mark', text: marking }));
+    const kindLabel = { selected: 'Asset detail', detail: 'Asset detail', summary: 'Inventory summary', contacts: 'Contacts directory' }[kind];
+    parts.push(el('div', { class: 'rpt-head' }, [
+      el('h1', { text: opts.title || 'Asset Report' }),
+      kvList([['Report', kindLabel], ['Generated', new Date().toLocaleString()], ['Prepared by', opts.preparedBy],
+        ['Scope', kind === 'selected' ? 'Single selected asset' : describeScope()], ['Assets', String(list.length)],
+        ['Source', APP.name + ' ' + APP.version]])
+    ]));
+    parts[parts.length - 1].lastChild.classList.add('rpt-meta');
+
+    if (kind === 'summary') {
+      const count = (key) => ENUMS[key].map((v) => [v, list.filter((a) => a[key] === v).length]).filter((p) => p[1] > 0);
+      parts.push(el('h3', { text: 'Totals' }));
+      parts.push(kvList([['By status', count('status').map((p) => p[0] + ': ' + p[1]).join(', ')],
+        ['By criticality', count('criticality').map((p) => p[0] + ': ' + p[1]).join(', ')],
+        ['By environment', count('environment').map((p) => p[0] + ': ' + p[1]).join(', ')]]));
+      const head = ['Name', 'Asset tag', 'Type', 'Status', 'Env', 'Criticality', 'Class.', 'Hostname', 'IP addresses', 'Domains', 'Technical contact', 'Tags'];
+      parts.push(el('table', null, [
+        el('thead', null, el('tr', null, head.map((h) => el('th', { scope: 'col', text: h })))),
+        el('tbody', null, list.map((a) => el('tr', null, [a.name, a.assetTag, a.type, a.status, a.environment, a.criticality,
+          a.classification, a.hostname, a.ipAddresses.join(', '), a.domains.join(', '),
+          [a.technicalContact.name, a.technicalContact.email].filter(Boolean).join(' / '), a.tags.join(', ')
+        ].map((v) => el('td', { text: v })))))
+      ]));
+    } else if (kind === 'contacts') {
+      const head = ['Asset', 'Department', 'Business owner', 'Admin contact', 'Technical contact'];
+      parts.push(el('table', null, [
+        el('thead', null, el('tr', null, head.map((h) => el('th', { scope: 'col', text: h })))),
+        el('tbody', null, list.map((a) => el('tr', null, [a.name, a.department, contactText(a.businessOwner),
+          contactText(a.adminContact), contactText(a.technicalContact)].map((v) => el('td', { class: 'pre', text: v })))))
+      ]));
+    } else {
+      for (const a of list) {
+        parts.push(el('section', { class: 'rpt-asset' }, [el('h2', { text: a.name })].concat(assetSections(a, 'h3'))));
+      }
+    }
+    parts.push(el('p', { class: 'rpt-foot', text: (marking ? marking + ' — ' : '') + 'Generated ' + new Date().toLocaleString() + ' by ' + APP.name + '. Content reflects data in the tool at time of printing.' }));
+    if (marking) parts.push(el('div', { class: 'rpt-mark', text: marking }));
+    root.replaceChildren.apply(root, parts);
+    return list.length;
+  }
+
+  function openReportDialog(preferSelected) {
+    const sel = $('rTypeSelected');
+    sel.disabled = !selectedId;
+    if (preferSelected && selectedId) sel.checked = true;
+    else if (sel.checked && !selectedId) document.querySelector('input[name="rType"][value="detail"]').checked = true;
+    $('reportScope').textContent = 'Current search results: ' + lastFiltered.length + ' asset(s) — ' + describeScope() + '.' +
+      (selectedId && assets.get(selectedId) ? ' Selected asset: ' + assets.get(selectedId).name + '.' : '');
+    $('dlgReport').showModal();
+  }
+
+  function doReport(ev) {
+    ev.preventDefault();
+    const kind = document.querySelector('input[name="rType"]:checked').value;
+    const opts = {
+      title: cleanStr($('r_title').value, false).slice(0, 120),
+      marking: cleanStr($('r_marking').value, false).slice(0, 80),
+      preparedBy: cleanStr($('r_preparedBy').value, false).slice(0, 120)
+    };
+    const n = buildReport(kind, opts);
+    if (!n) { setStatus('Nothing to print: no assets in scope.', true); return; }
+    $('dlgReport').close();
+    savedTitle = document.title;
+    document.title = ((opts.title || 'Asset Report') + ' ' + timestamp()).replace(/[\\/:*?"<>|]+/g, '-');
+    setTimeout(() => window.print(), 50);
+  }
+  window.addEventListener('afterprint', () => {
+    $('report').replaceChildren();
+    if (savedTitle !== null) { document.title = savedTitle; savedTitle = null; }
+  });
+
+  /* ======================= Settings ======================= */
+  function openSettings() {
+    $('setPersist').checked = settings.persist;
+    $('setPersist').disabled = !storageAvailable();
+    $('settingsStats').textContent = assets.size + ' asset(s) loaded.' + (storageAvailable() ? '' : ' Browser storage is not available in this context.');
+    $('dlgSettings').showModal();
+  }
+  function togglePersist() {
+    const on = $('setPersist').checked;
+    if (on && !window.confirm('Store asset data unencrypted in this browser profile? Do not enable this for restricted data or on shared computers.')) {
+      $('setPersist').checked = false; return;
+    }
+    settings.persist = on;
+    saveSettings();
+    persist();
+    setStatus(on ? 'Assets will be remembered in this browser.' : 'Browser storage disabled and stored data removed.');
+    render();
+  }
+  function deleteAll() {
+    if (!assets.size) { setStatus('There are no assets to delete.'); return; }
+    if (!window.confirm('Delete ALL ' + assets.size + ' asset(s)? Export first if you need a copy. This cannot be undone.')) return;
+    assets = new Map(); selectedId = null; dirty = false;
+    persist();
+    $('dlgSettings').close();
+    setStatus('All assets deleted.');
+    render();
+  }
+
+  /* ======================= Wiring ======================= */
+  function fillSelect(sel, values, anyLabel) {
+    const opts = [];
+    if (anyLabel) opts.push(el('option', { value: '', text: anyLabel }));
+    for (const v of values) opts.push(el('option', { value: v, text: v }));
+    sel.replaceChildren.apply(sel, opts);
+  }
+
+  function addTagToSearch(tag) {
+    const q = $('q');
+    const term = /\s/.test(tag) ? 'tag:"' + tag + '"' : 'tag:' + tag;
+    if (q.value.toLowerCase().indexOf(term.toLowerCase()) === -1) q.value = (q.value.trim() + ' ' + term).trim().slice(0, LIMITS.query);
+    render();
+  }
+
+  function init() {
+    $('appVersion').textContent = 'v' + APP.version;
+    const filterMap = { fType: 'type', fStatus: 'status', fEnvironment: 'environment', fCriticality: 'criticality', fClassification: 'classification' };
+    for (const id of Object.keys(filterMap)) {
+      fillSelect($(id), ENUMS[filterMap[id]], 'Any');
+      $(id).addEventListener('change', render);
+    }
+    for (const k of Object.keys(ENUMS)) fillSelect($('e_' + k), ENUMS[k], null);
+
+    let searchTimer = null;
+    $('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(render, 150); });
+    $('searchForm').addEventListener('submit', (e) => { e.preventDefault(); render(); });
+    $('btnClearFilters').addEventListener('click', () => {
+      $('q').value = '';
+      for (const id of Object.keys(filterMap)) $(id).value = '';
+      render();
+    });
+
+    document.querySelector('#assetTable thead').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-sort]');
+      if (!b) return;
+      const k = b.dataset.sort;
+      sortState = sortState.key === k ? { key: k, dir: -sortState.dir } : { key: k, dir: k === 'updatedAt' ? -1 : 1 };
+      render();
+    });
+    $('assetRows').addEventListener('click', (e) => {
+      const chip = e.target.closest('button[data-tag]');
+      if (chip) { addTagToSearch(chip.dataset.tag); return; }
+      const b = e.target.closest('button[data-id]');
+      if (b && assets.has(b.dataset.id)) { selectedId = b.dataset.id; render(); $('detailHeading').scrollIntoView({ block: 'nearest' }); }
+    });
+    $('detailPane').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]');
+      if (!b) return;
+      const a = assets.get(selectedId);
+      if (!a) return;
+      if (b.dataset.act === 'edit') openEditor(a, false);
+      else if (b.dataset.act === 'dup') openEditor(a, true);
+      else if (b.dataset.act === 'print') openReportDialog(true);
+      else if (b.dataset.act === 'delete') deleteSelected();
+    });
+
+    $('btnNew').addEventListener('click', () => openEditor(null, false));
+    $('editForm').addEventListener('submit', saveEditor);
+    $('btnEditCancel').addEventListener('click', () => $('dlgEdit').close());
+    $('btnAddCustom').addEventListener('click', () => { const k = addCustomRow('', ''); if (k) k.focus(); });
+    $('customRows').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act="rmcf"]');
+      if (b) b.closest('.custom-row').remove();
+    });
+
+    $('btnImport').addEventListener('click', () => { showImportResult([]); $('importFile').value = ''; $('dlgImport').showModal(); });
+    $('importForm').addEventListener('submit', (e) => { doImport(e).catch(() => showImportResult([el('p', { class: 'errors', text: 'Import failed unexpectedly. No changes were made.' })])); });
+    $('btnImportClose').addEventListener('click', () => $('dlgImport').close());
+    $('btnExportAll').addEventListener('click', exportAll);
+    $('btnBannerExport').addEventListener('click', exportAll);
+    $('btnExportFiltered').addEventListener('click', exportFiltered);
+
+    $('btnReport').addEventListener('click', () => openReportDialog(false));
+    $('reportForm').addEventListener('submit', doReport);
+    $('btnReportCancel').addEventListener('click', () => $('dlgReport').close());
+
+    $('btnSettings').addEventListener('click', openSettings);
+    $('setPersist').addEventListener('change', togglePersist);
+    $('btnDeleteAll').addEventListener('click', deleteAll);
+    $('btnSettingsClose').addEventListener('click', () => $('dlgSettings').close());
+
+    window.addEventListener('beforeunload', (e) => {
+      if (dirty && !settings.persist && assets.size) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    loadFromStorage();
+    render();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+</body>
+</html>
