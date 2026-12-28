@@ -1,278 +1,680 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DataMap Sculptor | Vanilla Compliance Utility</title>
-    <style>
-        :root {
-            --bg: #f4f7f6;
-            --panel: #ffffff;
-            --primary: #003366; /* KU Blue-ish */
-            --secondary: #666;
-            --accent: #d4a017;
-            --border: #ddd;
-            --text: #333;
-        }
-
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
-        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--primary); padding-bottom: 10px; margin-bottom: 20px; }
-        
-        .container { display: grid; grid-template-columns: 300px 1fr; gap: 20px; }
-        .card { background: var(--panel); padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); border: 1px solid var(--border); }
-        
-        h2, h3 { margin-top: 0; color: var(--primary); }
-        label { display: block; font-weight: bold; margin: 10px 0 5px; font-size: 0.9em; }
-        input, select, textarea { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box; }
-        
-        button { cursor: pointer; padding: 10px 15px; border: none; border-radius: 4px; background: var(--primary); color: white; font-weight: bold; transition: opacity 0.2s; }
-        button:hover { opacity: 0.9; }
-        button.secondary { background: var(--secondary); }
-        button.danger { background: #b22222; }
-
-        .tag-pill { display: inline-block; padding: 2px 8px; background: #eee; border-radius: 12px; font-size: 0.8em; margin: 2px; border: 1px solid #ccc; }
-        .data-item { border-bottom: 1px solid #eee; padding: 15px 0; position: relative; }
-        .data-item:last-child { border-bottom: none; }
-        
-        .toolbar { margin-bottom: 15px; display: flex; gap: 10px; }
-        .file-list { font-size: 0.85em; color: #555; margin-top: 5px; }
-        .hidden { display: none; }
-
-        #importInput { display: none; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-h9iN5HXf+YHOIe439OAeqfXLWfLqBtQW+ywCxWgFwFA='; style-src 'sha256-cstYertRxPWdTko1b6rlr/sNugBK1lws229XMlJ2454='; img-src 'none'; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>DataMap Sculptor | Data Classification &amp; 3-2-1 Backup Tracker</title>
+<style>:root { --bg:#f4f7f6; --panel:#fff; --primary:#003366; --secondary:#666; --accent:#d4a017; --border:#ddd; --text:#333; }
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); margin:0; padding:20px; }
+header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; border-bottom:2px solid var(--primary); padding-bottom:10px; margin-bottom:20px; gap:10px; }
+header h1 { margin:0; color:var(--primary); }
+.container { display:grid; grid-template-columns:300px 1fr; gap:20px; }
+@media (max-width:900px){ .container{ grid-template-columns:1fr; } }
+.card { background:var(--panel); padding:15px; border-radius:8px; box-shadow:0 2px 5px rgba(0,0,0,.1); border:1px solid var(--border); }
+.mt { margin-top:20px; }
+h2,h3,h4 { margin-top:0; color:var(--primary); }
+h4 { margin:15px 0 5px; }
+label { display:block; font-weight:bold; margin:10px 0 5px; font-size:.9em; }
+label.check { display:inline-block; font-weight:normal; margin:4px 10px 4px 0; }
+input,select,textarea { width:100%; padding:8px; border:1px solid var(--border); border-radius:4px; box-sizing:border-box; font:inherit; }
+input[type=checkbox] { width:auto; }
+button { cursor:pointer; padding:10px 15px; border:none; border-radius:4px; background:var(--primary); color:#fff; font-weight:bold; }
+button:hover { opacity:.9; }
+button:focus-visible,input:focus-visible,select:focus-visible { outline:3px solid var(--accent); outline-offset:1px; }
+button.secondary { background:var(--secondary); }
+button.danger { background:#b22222; }
+button.small { padding:4px 10px; font-size:.85em; }
+button.right { float:right; }
+button.linkish { background:none; color:var(--primary); padding:0; text-decoration:underline; font-weight:normal; }
+.pill-x { background:none; color:#b22222; padding:0 2px; font-weight:bold; }
+.toolbar { display:flex; flex-wrap:wrap; gap:10px; }
+.row { display:flex; gap:5px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:15px; }
+@media (max-width:700px){ .grid2{ grid-template-columns:1fr; } }
+.hint,.muted { font-size:.85em; color:#666; }
+.tag-pill { display:inline-block; padding:2px 8px; background:#eee; border-radius:12px; font-size:.8em; margin:2px; border:1px solid #ccc; }
+.tag-pill.tag { background:#e3f2fd; }
+.tag-pill.std { background:#fff3e0; border-color:#ffe0b2; }
+.tag-pill.imm { background:#e8f5e9; border-color:#a5d6a7; margin-left:6px; }
+.data-item { border-bottom:1px solid #eee; padding:15px 0; }
+.data-item:last-child { border-bottom:none; }
+.item-name { font-size:1.1em; }
+.pills { margin:5px 0; }
+.desc { font-size:.9em; margin:5px 0; white-space:pre-wrap; }
+.file-list { font-size:.85em; color:#555; margin-top:5px; }
+.hidden { display:none; }
+.backup-section { border:1px dashed var(--border); border-radius:6px; padding:10px; margin-top:15px; }
+.backup-row { display:grid; grid-template-columns:28px 2fr 1.3fr 1fr 1fr 1fr 1fr auto auto; gap:6px; align-items:center; margin-bottom:6px; }
+@media (max-width:1200px){ .backup-row{ grid-template-columns:28px 1fr 1fr; } }
+.backup-num { font-weight:bold; color:var(--primary); text-align:center; }
+.backup-block { background:#fafbfc; border:1px solid #eee; border-radius:6px; padding:8px 10px; margin:8px 0; }
+.badge-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:.85em; }
+.badge { padding:3px 10px; border-radius:12px; font-weight:bold; color:#fff; }
+.badge.meets { background:#2e7d32; } .badge.partial { background:#b26a00; } .badge.none { background:#777; }
+.chk.ok { color:#2e7d32; } .chk.bad { color:#b22222; } .chk.info { color:#666; }
+.backup-list { margin:6px 0 0; padding-left:22px; font-size:.9em; }
+.backup-list li { margin:3px 0; }
+.status { min-height:1.2em; font-size:.9em; color:#2e7d32; margin-top:8px; }
+.status.error { color:#b22222; }
+.filters { display:grid; grid-template-columns:2fr 1fr; gap:10px; margin-bottom:10px; }
+.right-align { text-align:right; margin-top:15px; }
+#importInput { display:none; }
+</style>
 </head>
 <body>
-
 <header>
-    <h1>DataMap Sculptor</h1>
-    <div class="toolbar">
-        <button onclick="exportData()">Export Data Map (JSON)</button>
-        <button class="secondary" onclick="document.getElementById('importInput').click()">Import JSON</button>
-        <input type="file" id="importInput" accept=".json" onchange="importData(event)">
-    </div>
+  <h1>DataMap Sculptor</h1>
+  <div class="toolbar">
+    <button type="button" id="btnExport">Export Data Map (JSON)</button>
+    <button type="button" id="btnCsv">Export Backup Report (CSV)</button>
+    <button type="button" class="secondary" id="btnImport">Import JSON</button>
+    <input type="file" id="importInput" accept=".json,application/json">
+  </div>
 </header>
+<div id="statusMsg" class="status" role="status" aria-live="polite"></div>
 
 <div class="container">
-    <aside>
-        <div class="card">
-            <h3>Schema Manager</h3>
-            <p style="font-size: 0.8em; color: #666;">Define your industry-specific tags and standards here.</p>
-            
-            <label>Add Data Type/Tag (e.g. PII, CUI)</label>
-            <div style="display:flex; gap:5px;">
-                <input type="text" id="newTag" placeholder="Tag Name">
-                <button onclick="addSchemaItem('tags', 'newTag')">+</button>
-            </div>
-            <div id="tagsList" style="margin-top:10px;"></div>
+  <aside>
+    <div class="card">
+      <h3>Schema Manager</h3>
+      <p class="hint">Define your industry-specific tags and standards here.</p>
+      <label for="newTag">Add Data Type/Tag (e.g. PII, CUI)</label>
+      <div class="row"><input type="text" id="newTag" maxlength="60" placeholder="Tag Name"><button type="button" id="btnAddTag" aria-label="Add tag">+</button></div>
+      <div id="tagsList"></div>
+      <hr>
+      <label for="newStandard">Add Compliance Standard</label>
+      <div class="row"><input type="text" id="newStandard" maxlength="60" placeholder="e.g. NIST 800-171"><button type="button" id="btnAddStd" aria-label="Add standard">+</button></div>
+      <div id="standardsList"></div>
+    </div>
+    <div class="card mt">
+      <h3>3-2-1 Rule</h3>
+      <p class="hint"><strong>3</strong> total copies of the data (primary + backups), on <strong>2</strong> different storage media, with <strong>1</strong> copy offsite or in the cloud. Immutable copies and restore-test dates are tracked as additional indicators.</p>
+    </div>
+  </aside>
 
-            <hr>
-
-            <label>Add Compliance Standard</label>
-            <div style="display:flex; gap:5px;">
-                <input type="text" id="newStandard" placeholder="e.g. NIST 800-171">
-                <button onclick="addSchemaItem('standards', 'newStandard')">+</button>
-            </div>
-            <div id="standardsList" style="margin-top:10px;"></div>
+  <main>
+    <div class="card" id="recordForm">
+      <h3>Add New Data Record</h3>
+      <div class="grid2">
+        <div>
+          <label for="itemName">Data Element Name</label>
+          <input type="text" id="itemName" maxlength="200" placeholder="e.g. Student SSN">
+          <label for="itemLocation">Storage Location</label>
+          <input type="text" id="itemLocation" maxlength="200" placeholder="e.g. SIS database">
+          <label>Data Type / Tags</label>
+          <div id="itemTagsCheckboxes"></div>
         </div>
-    </aside>
-
-    <main>
-        <div class="card">
-            <h3>Add New Data Record</h3>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
-                <div>
-                    <label>Data Element Name</label>
-                    <input type="text" id="itemName" placeholder="e.g. Student SSNs">
-                    
-                    <label>Storage Location</label>
-                    <input type="text" id="itemLocation" placeholder="e.g. AWS S3, Physical Safe">
-                    
-                    <label>Data Type / Tags</label>
-                    <div id="itemTagsCheckboxes"></div>
-                </div>
-                <div>
-                    <label>Compliance Standards</label>
-                    <div id="itemStandardsCheckboxes"></div>
-
-                    <label>Description / Notes</label>
-                    <textarea id="itemDescription" rows="3"></textarea>
-
-                    <label>Attachments</label>
-                    <input type="file" id="itemFile" multiple>
-                </div>
-            </div>
-            <div style="margin-top: 15px; text-align: right;">
-                <button onclick="saveItem()">Add to Map</button>
-            </div>
+        <div>
+          <label>Compliance Standards</label>
+          <div id="itemStandardsCheckboxes"></div>
+          <label for="itemDescription">Description / Notes</label>
+          <textarea id="itemDescription" rows="3" maxlength="4000" placeholder="e.g. Student information system"></textarea>
+          <label for="itemFile">Attachments (max 10 MB each)</label>
+          <input type="file" id="itemFile" multiple>
         </div>
+      </div>
 
-        <div class="card" style="margin-top: 20px;">
-            <h3>Current Data Map</h3>
-            <div id="mapContainer">
-                <p style="color:#999; font-style: italic;">No records yet. Start by defining tags and adding items.</p>
-            </div>
+      <div class="backup-section">
+        <h4>3-2-1 Backup Strategy</h4>
+        <p class="hint">List each backup copy. The primary (production) copy is counted automatically.</p>
+        <datalist id="backupMethodList"></datalist>
+        <div id="backupRows"></div>
+        <div class="toolbar">
+          <button type="button" class="secondary small" id="btnAddBackup">+ Add Backup Copy</button>
+          <button type="button" class="secondary small" id="btnTemplate">Load 3-2-1 Template</button>
         </div>
-    </main>
+      </div>
+
+      <div class="right-align"><button type="button" id="btnSave">Add to Map</button></div>
+    </div>
+
+    <div class="card mt">
+      <h3>Current Data Map</h3>
+      <p id="summary" class="muted"></p>
+      <div class="filters">
+        <input type="search" id="filterInput" maxlength="200" placeholder="Filter by name, location, tag, standard, backup..." aria-label="Filter records">
+        <select id="filterStatus" aria-label="Filter by 3-2-1 status">
+          <option value="">All backup statuses</option>
+          <option value="meets">Meets 3-2-1</option>
+          <option value="partial">Partial 3-2-1</option>
+          <option value="none">No backups documented</option>
+        </select>
+      </div>
+      <div id="mapContainer"></div>
+    </div>
+  </main>
 </div>
+<script>'use strict';
+(function () {
+  // ---------- LIMITS (input validation) ----------
+  const LIMITS = {
+    text: 200, longText: 4000, schemaItems: 100, items: 5000, backups: 20,
+    attachmentsPerItem: 20, fileBytes: 10 * 1024 * 1024, importBytes: 100 * 1024 * 1024
+  };
+  const MEDIA = ['Primary storage', 'Separate disk / NAS', 'Backup appliance', 'Tape',
+    'Cloud object storage', 'Immutable storage', 'Removable / offline media', 'Other'];
+  const LOCATIONS = ['Onsite', 'Offsite', 'Cloud'];
+  const SCHEMA_VERSION = 2;
 
-<script>
-    // CORE DATA STATE
-    let dataMap = {
-        config: {
-            tags: ["PII", "PHI", "CUI", "Public"],
-            standards: ["NIST 800-171", "GDPR", "FERPA", "HIPAA"]
-        },
-        items: []
+  // ---------- STATE ----------
+  let dataMap = newMap();
+  let dirty = false;
+
+  function newMap() {
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      config: {
+        tags: ['PII', 'PHI', 'CUI', 'Public'],
+        standards: ['NIST 800-171', 'GDPR', 'FERPA', 'HIPAA']
+      },
+      items: []
     };
+  }
 
-    // INITIALIZATION
-    window.onload = () => {
-        renderSchema();
-        renderMap();
+  // ---------- HELPERS ----------
+  const $ = (id) => document.getElementById(id);
+
+  function el(tag, opts, children) {
+    const e = document.createElement(tag);
+    if (opts) {
+      if (opts.cls) e.className = opts.cls;
+      if (opts.text !== undefined) e.textContent = String(opts.text);
+      if (opts.attrs) Object.keys(opts.attrs).forEach(k => e.setAttribute(k, opts.attrs[k]));
+    }
+    (children || []).forEach(c => { if (c) e.appendChild(c); });
+    return e;
+  }
+
+  // Strip control chars, trim, enforce max length. All rendering uses textContent.
+  function cleanStr(v, max) {
+    if (typeof v !== 'string') return '';
+    // eslint-disable-next-line no-control-regex
+    return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max || LIMITS.text);
+  }
+
+  function cleanDate(v) {
+    const s = cleanStr(v, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+  }
+
+  function oneOf(v, list, dflt) { return list.includes(v) ? v : dflt; }
+
+  function safeFileName(n) {
+    const s = cleanStr(n, 150).replace(/[\\/:*?"<>|]/g, '_');
+    return s || 'attachment.bin';
+  }
+
+  const DATA_URL_RE = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+(;[a-z0-9=._-]+)*;base64,[A-Za-z0-9+/]*={0,2}$/i;
+  const EMPTY_DATA_URL_RE = /^data:;base64,$|^data:application\/octet-stream;base64,$/i;
+
+  function newId() {
+    const a = new Uint32Array(2);
+    crypto.getRandomValues(a);
+    return 'it-' + Date.now().toString(36) + '-' + a[0].toString(36) + a[1].toString(36);
+  }
+
+  function setStatus(msg, isError) {
+    const s = $('statusMsg');
+    s.textContent = msg;
+    s.className = isError ? 'status error' : 'status';
+  }
+
+  function markDirty() { dirty = true; }
+
+  // ---------- 3-2-1 EVALUATION ----------
+  // Copies = primary (production) copy + each backup copy.
+  // 3: at least 3 total copies; 2: at least 2 distinct media types; 1: at least 1 offsite/cloud copy.
+  function evaluate321(item) {
+    const backups = item.backups || [];
+    const copies = 1 + backups.length;
+    const media = new Set(['Primary storage']);
+    backups.forEach(b => media.add(b.media));
+    const offsite = backups.filter(b => b.location === 'Offsite' || b.location === 'Cloud').length;
+    const immutable = backups.filter(b => b.immutable).length;
+    const checks = {
+      copies: copies >= 3,
+      media: media.size >= 2,
+      offsite: offsite >= 1
     };
+    const passed = Object.values(checks).filter(Boolean).length;
+    return {
+      copies, mediaCount: media.size, offsite, immutable, checks,
+      status: backups.length === 0 ? 'none' : (passed === 3 ? 'meets' : 'partial')
+    };
+  }
 
-    // SCHEMA MANAGEMENT
-    function addSchemaItem(category, inputId) {
-        const val = document.getElementById(inputId).value.trim();
-        if (val && !dataMap.config[category].includes(val)) {
-            dataMap.config[category].push(val);
-            document.getElementById(inputId).value = '';
-            renderSchema();
-        }
+  // ---------- SCHEMA MANAGEMENT ----------
+  function addSchemaItem(category, inputId) {
+    const input = $(inputId);
+    const val = cleanStr(input.value, 60);
+    if (!val) return;
+    if (dataMap.config[category].length >= LIMITS.schemaItems) return setStatus('Schema limit reached.', true);
+    if (!dataMap.config[category].includes(val)) {
+      dataMap.config[category].push(val);
+      markDirty();
+    }
+    input.value = '';
+    renderSchema();
+  }
+
+  function removeSchemaItem(category, index) {
+    dataMap.config[category].splice(index, 1);
+    markDirty();
+    renderSchema();
+  }
+
+  function renderSchema() {
+    renderSchemaList('tags', $('tagsList'), $('itemTagsCheckboxes'), 'itemTag');
+    renderSchemaList('standards', $('standardsList'), $('itemStandardsCheckboxes'), 'itemStandard');
+  }
+
+  function renderSchemaList(category, listEl, checksEl, name) {
+    listEl.replaceChildren();
+    checksEl.replaceChildren();
+    dataMap.config[category].forEach((t, i) => {
+      const rm = el('button', { cls: 'pill-x', text: '×', attrs: { type: 'button', 'aria-label': 'Remove ' + t } });
+      rm.addEventListener('click', () => removeSchemaItem(category, i));
+      listEl.appendChild(el('span', { cls: 'tag-pill' }, [document.createTextNode(t + ' '), rm]));
+      const cb = el('input', { attrs: { type: 'checkbox', name: name } });
+      cb.value = t;
+      checksEl.appendChild(el('label', { cls: 'check' }, [cb, document.createTextNode(' ' + t)]));
+    });
+  }
+
+  // ---------- BACKUP ROWS (form) ----------
+  function makeSelect(options, value, label) {
+    const s = el('select', { attrs: { 'aria-label': label } });
+    options.forEach(o => {
+      const op = el('option', { text: o });
+      op.value = o;
+      s.appendChild(op);
+    });
+    s.value = value;
+    return s;
+  }
+
+  function addBackupRow(pref) {
+    const box = $('backupRows');
+    if (box.children.length >= LIMITS.backups) return setStatus('Maximum ' + LIMITS.backups + ' backup copies per record.', true);
+    const p = pref || {};
+    const row = el('div', { cls: 'backup-row' });
+    const num = el('span', { cls: 'backup-num' });
+
+    const desc = el('input', { attrs: { type: 'text', maxlength: String(LIMITS.text), placeholder: 'e.g. SIS database backup', 'aria-label': 'Backup description', list: 'backupMethodList' } });
+    desc.value = p.description || '';
+    desc.dataset.f = 'description';
+    const media = makeSelect(MEDIA, p.media || 'Separate disk / NAS', 'Storage media');
+    media.dataset.f = 'media';
+    const loc = makeSelect(LOCATIONS, p.location || 'Onsite', 'Location');
+    loc.dataset.f = 'location';
+    const freq = el('input', { attrs: { type: 'text', maxlength: '60', placeholder: 'Frequency (e.g. Nightly)', 'aria-label': 'Frequency' } });
+    freq.value = p.frequency || '';
+    freq.dataset.f = 'frequency';
+    const ret = el('input', { attrs: { type: 'text', maxlength: '60', placeholder: 'Retention (e.g. 30 days)', 'aria-label': 'Retention' } });
+    ret.value = p.retention || '';
+    ret.dataset.f = 'retention';
+    const tested = el('input', { attrs: { type: 'date', 'aria-label': 'Last restore test date' } });
+    tested.value = p.lastTested || '';
+    tested.dataset.f = 'lastTested';
+    const imm = el('input', { attrs: { type: 'checkbox' } });
+    imm.checked = !!p.immutable;
+    imm.dataset.f = 'immutable';
+    const immLbl = el('label', { cls: 'check' }, [imm, document.createTextNode(' Immutable')]);
+    const rm = el('button', { cls: 'danger small', text: 'Remove', attrs: { type: 'button' } });
+    rm.addEventListener('click', () => { row.remove(); renumberBackups(); });
+
+    row.append(num, desc, media, loc, freq, ret, tested, immLbl, rm);
+    box.appendChild(row);
+    renumberBackups();
+  }
+
+  function renumberBackups() {
+    Array.from($('backupRows').children).forEach((r, i) => { r.querySelector('.backup-num').textContent = String(i + 1); });
+  }
+
+  function readBackupRows() {
+    return Array.from($('backupRows').children).map(row => {
+      const get = (f) => row.querySelector('[data-f="' + f + '"]');
+      return sanitizeBackup({
+        description: get('description').value,
+        media: get('media').value,
+        location: get('location').value,
+        frequency: get('frequency').value,
+        retention: get('retention').value,
+        lastTested: get('lastTested').value,
+        immutable: get('immutable').checked
+      });
+    }).filter(b => b.description);
+  }
+
+  function loadTemplate() {
+    $('backupRows').replaceChildren();
+    addBackupRow({ description: 'Application / database backup', media: 'Separate disk / NAS', location: 'Onsite', frequency: 'Nightly' });
+    addBackupRow({ description: 'VM snapshot', media: 'Backup appliance', location: 'Onsite', frequency: 'Daily' });
+    addBackupRow({ description: 'Immutable backup storage', media: 'Immutable storage', location: 'Offsite', frequency: 'Daily', immutable: true });
+  }
+
+  // ---------- DATA ITEM MANAGEMENT ----------
+  async function saveItem() {
+    const name = cleanStr($('itemName').value);
+    if (!name) return setStatus('Data Element Name is required.', true);
+    if (dataMap.items.length >= LIMITS.items) return setStatus('Record limit reached.', true);
+
+    const tags = Array.from(document.querySelectorAll('input[name="itemTag"]:checked')).map(cb => cb.value);
+    const standards = Array.from(document.querySelectorAll('input[name="itemStandard"]:checked')).map(cb => cb.value);
+
+    const files = Array.from($('itemFile').files || []);
+    if (files.length > LIMITS.attachmentsPerItem) return setStatus('Too many attachments (max ' + LIMITS.attachmentsPerItem + ').', true);
+    const attachments = [];
+    for (const file of files) {
+      if (file.size > LIMITS.fileBytes) return setStatus('"' + file.name + '" exceeds the 10 MB attachment limit.', true);
+      const data = await toBase64(file);
+      const a = sanitizeAttachment({ name: file.name, type: file.type, data: data });
+      if (a) attachments.push(a);
     }
 
-    function removeSchemaItem(category, index) {
-        dataMap.config[category].splice(index, 1);
-        renderSchema();
-    }
+    dataMap.items.push(sanitizeItem({
+      id: newId(),
+      name: name,
+      location: $('itemLocation').value,
+      description: $('itemDescription').value,
+      tags: tags,
+      standards: standards,
+      backups: readBackupRows(),
+      attachments: attachments
+    }));
+    markDirty();
+    resetForm();
+    renderMap();
+    setStatus('Record added.');
+  }
 
-    function renderSchema() {
-        const tList = document.getElementById('tagsList');
-        const sList = document.getElementById('standardsList');
-        const tChecks = document.getElementById('itemTagsCheckboxes');
-        const sChecks = document.getElementById('itemStandardsCheckboxes');
+  function deleteItem(id) {
+    const it = dataMap.items.find(i => i.id === id);
+    if (!it || !confirm('Delete "' + it.name + '"?')) return;
+    dataMap.items = dataMap.items.filter(i => i.id !== id);
+    markDirty();
+    renderMap();
+  }
 
-        // Clear
-        tList.innerHTML = sList.innerHTML = tChecks.innerHTML = sChecks.innerHTML = '';
+  function resetForm() {
+    $('itemName').value = '';
+    $('itemLocation').value = '';
+    $('itemDescription').value = '';
+    $('itemFile').value = '';
+    $('backupRows').replaceChildren();
+    document.querySelectorAll('#recordForm input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+  }
 
-        dataMap.config.tags.forEach((t, i) => {
-            tList.innerHTML += `<span class="tag-pill">${t} <span style="cursor:pointer;color:red" onclick="removeSchemaItem('tags', ${i})">×</span></span>`;
-            tChecks.innerHTML += `<label style="font-weight:normal; display:inline-block; margin-right:10px;"><input type="checkbox" name="itemTag" value="${t}"> ${t}</label>`;
-        });
+  // ---------- RENDER ----------
+  function pill(text, cls) { return el('span', { cls: 'tag-pill ' + (cls || ''), text: text }); }
 
-        dataMap.config.standards.forEach((s, i) => {
-            sList.innerHTML += `<span class="tag-pill">${s} <span style="cursor:pointer;color:red" onclick="removeSchemaItem('standards', ${i})">×</span></span>`;
-            sChecks.innerHTML += `<label style="font-weight:normal; display:inline-block; margin-right:10px;"><input type="checkbox" name="itemStandard" value="${s}"> ${s}</label>`;
-        });
-    }
+  function renderMap() {
+    const container = $('mapContainer');
+    container.replaceChildren();
+    const q = cleanStr($('filterInput').value).toLowerCase();
+    const fs = $('filterStatus').value;
 
-    // DATA ITEM MANAGEMENT
-    async function saveItem() {
-        const name = document.getElementById('itemName').value;
-        if (!name) return alert("Item Name is required.");
+    let meets = 0, partial = 0, none = 0;
+    dataMap.items.forEach(i => {
+      const s = evaluate321(i).status;
+      if (s === 'meets') meets++; else if (s === 'partial') partial++; else none++;
+    });
+    $('summary').textContent = dataMap.items.length + ' records — ' + meets + ' meet 3-2-1, ' +
+      partial + ' partial, ' + none + ' no backups documented';
 
-        const tags = Array.from(document.querySelectorAll('input[name="itemTag"]:checked')).map(cb => cb.value);
-        const standards = Array.from(document.querySelectorAll('input[name="itemStandard"]:checked')).map(cb => cb.value);
-        const filesInput = document.getElementById('itemFile');
-        
-        // Handle File Conversion
-        const attachments = [];
-        for (let file of filesInput.files) {
-            const base64 = await toBase64(file);
-            attachments.push({ name: file.name, type: file.type, data: base64 });
-        }
-
-        const newItem = {
-            id: Date.now(),
-            name,
-            location: document.getElementById('itemLocation').value,
-            description: document.getElementById('itemDescription').value,
-            tags,
-            standards,
-            attachments
-        };
-
-        dataMap.items.push(newItem);
-        resetForm();
-        renderMap();
-    }
-
-    function deleteItem(id) {
-        dataMap.items = dataMap.items.filter(i => i.id !== id);
-        renderMap();
-    }
-
-    function resetForm() {
-        document.getElementById('itemName').value = '';
-        document.getElementById('itemLocation').value = '';
-        document.getElementById('itemDescription').value = '';
-        document.getElementById('itemFile').value = '';
-        document.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
-    }
-
-    function renderMap() {
-        const container = document.getElementById('mapContainer');
-        if (dataMap.items.length === 0) {
-            container.innerHTML = '<p style="color:#999; font-style: italic;">No records yet.</p>';
-            return;
-        }
-
-        container.innerHTML = dataMap.items.map(item => `
-            <div class="data-item">
-                <button class="danger" style="float:right; padding: 2px 8px;" onclick="deleteItem(${item.id})">Delete</button>
-                <strong style="font-size: 1.1em;">${item.name}</strong> 
-                <span style="color:#666; font-size: 0.9em;"> | Location: ${item.location || 'N/A'}</span>
-                <div style="margin: 5px 0;">
-                    ${item.tags.map(t => `<span class="tag-pill" style="background:#e3f2fd">${t}</span>`).join('')}
-                    ${item.standards.map(s => `<span class="tag-pill" style="background:#fff3e0; border-color:#ffe0b2">${s}</span>`).join('')}
-                </div>
-                <p style="font-size: 0.9em; margin: 5px 0;">${item.description}</p>
-                <div class="file-list">
-                    ${item.attachments.length > 0 ? '📎 Attachments: ' + item.attachments.map(f => `<a href="${f.data}" download="${f.name}">${f.name}</a>`).join(', ') : ''}
-                </div>
-            </div>
-        `).join('');
-    }
-
-    // FILE HELPER
-    const toBase64 = file => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = error => reject(error);
+    const list = dataMap.items.filter(i => {
+      const ev = evaluate321(i);
+      if (fs && ev.status !== fs) return false;
+      if (!q) return true;
+      return [i.name, i.location, i.description].concat(i.tags, i.standards, i.backups.map(b => b.description))
+        .join(' ').toLowerCase().includes(q);
     });
 
-    // EXPORT & IMPORT
-    function exportData() {
-        const dataStr = JSON.stringify(dataMap, null, 2);
-        const blob = new Blob([dataStr], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `DataMap_Export_${new Date().toISOString().split('T')}.json`;
-        link.click();
+    if (list.length === 0) {
+      container.appendChild(el('p', { cls: 'muted', text: dataMap.items.length ? 'No records match the filter.' : 'No records yet. Start by defining tags and adding items.' }));
+      return;
     }
+    list.forEach(item => container.appendChild(renderItem(item)));
+  }
 
-    function importData(event) {
-        const file = event.target.files;
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const imported = JSON.parse(e.target.result);
-                if (imported.config && imported.items) {
-                    dataMap = imported;
-                    renderSchema();
-                    renderMap();
-                    alert("Data Map Imported Successfully.");
-                }
-            } catch (err) {
-                alert("Error parsing JSON file.");
-            }
-        };
-        reader.readAsText(file[0]);
+  function renderItem(item) {
+    const ev = evaluate321(item);
+    const wrap = el('div', { cls: 'data-item' });
+
+    const del = el('button', { cls: 'danger small right', text: 'Delete', attrs: { type: 'button' } });
+    del.addEventListener('click', () => deleteItem(item.id));
+    wrap.appendChild(del);
+
+    const head = el('div', null, [
+      el('strong', { cls: 'item-name', text: item.name }),
+      el('span', { cls: 'muted', text: ' | Location: ' + (item.location || 'N/A') })
+    ]);
+    wrap.appendChild(head);
+
+    const pills = el('div', { cls: 'pills' });
+    item.tags.forEach(t => pills.appendChild(pill(t, 'tag')));
+    item.standards.forEach(s => pills.appendChild(pill(s, 'std')));
+    wrap.appendChild(pills);
+
+    if (item.description) wrap.appendChild(el('p', { cls: 'desc', text: item.description }));
+
+    // Backup strategy
+    const statusText = { meets: 'Meets 3-2-1', partial: 'Partial 3-2-1', none: 'No backups documented' }[ev.status];
+    const bk = el('div', { cls: 'backup-block' });
+    const badgeRow = el('div', { cls: 'badge-row' }, [
+      el('span', { cls: 'badge ' + ev.status, text: statusText }),
+      el('span', { cls: 'chk ' + (ev.checks.copies ? 'ok' : 'bad'), text: (ev.checks.copies ? '✓' : '✗') + ' 3+ copies: ' + ev.copies + ' total incl. primary' }),
+      el('span', { cls: 'chk ' + (ev.checks.media ? 'ok' : 'bad'), text: (ev.checks.media ? '✓' : '✗') + ' 2+ media: ' + ev.mediaCount }),
+      el('span', { cls: 'chk ' + (ev.checks.offsite ? 'ok' : 'bad'), text: (ev.checks.offsite ? '✓' : '✗') + ' 1+ offsite: ' + ev.offsite }),
+      el('span', { cls: 'chk ' + (ev.immutable ? 'ok' : 'info'), text: (ev.immutable ? '✓' : '–') + ' immutable: ' + ev.immutable })
+    ]);
+    bk.appendChild(badgeRow);
+
+    if (item.backups.length) {
+      const ol = el('ol', { cls: 'backup-list' });
+      item.backups.forEach(b => {
+        const meta = [b.media, b.location, b.frequency, b.retention ? 'Retention: ' + b.retention : '',
+          b.lastTested ? 'Restore tested: ' + b.lastTested : 'Restore test: not recorded'].filter(Boolean).join(' · ');
+        const li = el('li', null, [el('strong', { text: b.description }), el('span', { cls: 'muted', text: ' — ' + meta })]);
+        if (b.immutable) li.appendChild(pill('Immutable', 'imm'));
+        ol.appendChild(li);
+      });
+      bk.appendChild(ol);
     }
+    wrap.appendChild(bk);
+
+    if (item.attachments.length) {
+      const fl = el('div', { cls: 'file-list', text: 'Attachments: ' });
+      item.attachments.forEach((f, idx) => {
+        const b = el('button', { cls: 'linkish', text: f.name, attrs: { type: 'button' } });
+        b.addEventListener('click', () => downloadAttachment(f));
+        if (idx) fl.appendChild(document.createTextNode(', '));
+        fl.appendChild(b);
+      });
+      wrap.appendChild(fl);
+    }
+    return wrap;
+  }
+
+  // ---------- FILES ----------
+  function toBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Attachments are always downloaded as octet-stream blobs, never rendered/navigated, to prevent active content execution.
+  function downloadAttachment(f) {
+    try {
+      const b64 = f.data.slice(f.data.indexOf(',') + 1);
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      triggerDownload(new Blob([bytes], { type: 'application/octet-stream' }), safeFileName(f.name));
+    } catch (e) {
+      setStatus('Attachment could not be decoded.', true);
+    }
+  }
+
+  function triggerDownload(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { attrs: { href: url, download: name, rel: 'noopener' } });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ---------- SANITIZERS (used for both form input and import) ----------
+  function sanitizeStrList(arr, max) {
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    arr.slice(0, max).forEach(v => { const s = cleanStr(v, 60); if (s && !out.includes(s)) out.push(s); });
+    return out;
+  }
+
+  function sanitizeBackup(b) {
+    if (!b || typeof b !== 'object') return null;
+    return {
+      description: cleanStr(b.description),
+      media: oneOf(b.media, MEDIA, 'Other'),
+      location: oneOf(b.location, LOCATIONS, 'Onsite'),
+      frequency: cleanStr(b.frequency, 60),
+      retention: cleanStr(b.retention, 60),
+      lastTested: cleanDate(b.lastTested),
+      immutable: b.immutable === true
+    };
+  }
+
+  function sanitizeAttachment(a) {
+    if (!a || typeof a !== 'object' || typeof a.data !== 'string') return null;
+    if (a.data.length > LIMITS.fileBytes * 1.4) return null;
+    if (!DATA_URL_RE.test(a.data) && !EMPTY_DATA_URL_RE.test(a.data)) return null;
+    return { name: safeFileName(a.name), type: cleanStr(a.type, 100), data: a.data };
+  }
+
+  function sanitizeItem(i) {
+    if (!i || typeof i !== 'object') return null;
+    const name = cleanStr(i.name);
+    if (!name) return null;
+    let id = (typeof i.id === 'string' || typeof i.id === 'number') ? cleanStr(String(i.id), 64) : '';
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) id = newId();
+    return {
+      id: id,
+      name: name,
+      location: cleanStr(i.location),
+      description: cleanStr(i.description, LIMITS.longText),
+      tags: sanitizeStrList(i.tags, LIMITS.schemaItems),
+      standards: sanitizeStrList(i.standards, LIMITS.schemaItems),
+      backups: (Array.isArray(i.backups) ? i.backups.slice(0, LIMITS.backups) : [])
+        .map(sanitizeBackup).filter(b => b && b.description),
+      attachments: (Array.isArray(i.attachments) ? i.attachments.slice(0, LIMITS.attachmentsPerItem) : [])
+        .map(sanitizeAttachment).filter(Boolean)
+    };
+  }
+
+  // Rebuilds a clean object from scratch; unknown keys (incl. __proto__/constructor) are discarded.
+  function sanitizeMap(raw) {
+    if (!raw || typeof raw !== 'object' || !raw.config || typeof raw.config !== 'object' || !Array.isArray(raw.items)) {
+      throw new Error('File is not a DataMap export (missing config/items).');
+    }
+    if (raw.items.length > LIMITS.items) throw new Error('Too many records in file.');
+    const items = raw.items.map(sanitizeItem).filter(Boolean);
+    const seen = new Set();
+    items.forEach(it => { if (seen.has(it.id)) it.id = newId(); seen.add(it.id); });
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      config: {
+        tags: sanitizeStrList(raw.config.tags, LIMITS.schemaItems),
+        standards: sanitizeStrList(raw.config.standards, LIMITS.schemaItems)
+      },
+      items: items
+    };
+  }
+
+  // ---------- EXPORT & IMPORT ----------
+  function exportData() {
+    const blob = new Blob([JSON.stringify(dataMap, null, 2)], { type: 'application/json' });
+    triggerDownload(blob, 'DataMap_Export_' + new Date().toISOString().split('T')[0] + '.json');
+    dirty = false;
+  }
+
+  function csvCell(v) {
+    let s = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // CSV/formula injection guard
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
+  function exportCsv() {
+    const rows = [['Data Element', 'Location', 'Tags', 'Standards', '3-2-1 Status', 'Total Copies', 'Media Types',
+      'Offsite Copies', 'Immutable Copies', 'Backup #', 'Backup Description', 'Media', 'Backup Location',
+      'Frequency', 'Retention', 'Last Restore Test', 'Immutable']];
+    dataMap.items.forEach(i => {
+      const ev = evaluate321(i);
+      const base = [i.name, i.location, i.tags.join('; '), i.standards.join('; '), ev.status, ev.copies, ev.mediaCount, ev.offsite, ev.immutable];
+      if (!i.backups.length) rows.push(base.concat(['', '', '', '', '', '', '', '']));
+      i.backups.forEach((b, n) => rows.push(base.concat([n + 1, b.description, b.media, b.location, b.frequency, b.retention, b.lastTested, b.immutable ? 'Yes' : 'No'])));
+    });
+    const csv = rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+    triggerDownload(new Blob(['\ufeff' + csv], { type: 'text/csv' }), 'DataMap_Backups_' + new Date().toISOString().split('T')[0] + '.csv');
+  }
+
+  function importData(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > LIMITS.importBytes) return setStatus('Import file exceeds 100 MB limit.', true);
+    if (dirty && dataMap.items.length && !confirm('Importing replaces the current unsaved data map. Continue?')) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const clean = sanitizeMap(JSON.parse(e.target.result));
+        dataMap = clean;
+        dirty = false;
+        renderSchema();
+        renderMap();
+        setStatus('Imported ' + clean.items.length + ' records.');
+      } catch (err) {
+        setStatus('Import failed: ' + (err instanceof SyntaxError ? 'invalid JSON.' : err.message), true);
+      }
+    };
+    reader.onerror = () => setStatus('Import failed: file could not be read.', true);
+    reader.readAsText(file);
+  }
+
+  // ---------- WIRING ----------
+  function init() {
+    const dl = $('backupMethodList');
+    ['Application / database backup', 'SIS database backup', 'VM snapshot', 'File-level backup',
+      'Immutable backup storage', 'Cloud replica', 'Tape archive'].forEach(v => {
+      const o = document.createElement('option'); o.value = v; dl.appendChild(o);
+    });
+    $('btnExport').addEventListener('click', exportData);
+    $('btnCsv').addEventListener('click', exportCsv);
+    $('btnImport').addEventListener('click', () => $('importInput').click());
+    $('importInput').addEventListener('change', importData);
+    $('btnAddTag').addEventListener('click', () => addSchemaItem('tags', 'newTag'));
+    $('btnAddStd').addEventListener('click', () => addSchemaItem('standards', 'newStandard'));
+    $('newTag').addEventListener('keydown', e => { if (e.key === 'Enter') addSchemaItem('tags', 'newTag'); });
+    $('newStandard').addEventListener('keydown', e => { if (e.key === 'Enter') addSchemaItem('standards', 'newStandard'); });
+    $('btnAddBackup').addEventListener('click', () => addBackupRow());
+    $('btnTemplate').addEventListener('click', loadTemplate);
+    $('btnSave').addEventListener('click', () => { saveItem().catch(() => setStatus('Could not save record.', true)); });
+    $('filterInput').addEventListener('input', renderMap);
+    $('filterStatus').addEventListener('change', renderMap);
+    window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+    renderSchema();
+    renderMap();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
 </script>
-
 </body>
 </html>
