@@ -20,7 +20,8 @@ DataMap Sculptor is a single-file, standalone HTML/JavaScript application for bu
   - [2. Add a Data Record](#2-add-a-data-record)
   - [3. Document the Backup Strategy](#3-document-the-backup-strategy)
   - [4. Review the Data Map](#4-review-the-data-map)
-  - [5. Save, Export, and Import](#5-save-export-and-import)
+  - [5. Edit a Record](#5-edit-a-record)
+  - [6. Save, Export, and Import](#6-save-export-and-import)
 - [How 3-2-1 Is Evaluated](#how-3-2-1-is-evaluated)
 - [Example: Student SSN](#example-student-ssn)
 - [Data Formats](#data-formats)
@@ -36,6 +37,7 @@ DataMap Sculptor is a single-file, standalone HTML/JavaScript application for bu
 
 - **Schema Manager** – define your own data type tags and compliance standards.
 - **Data records** – name, storage location, tags, standards, notes, and file attachments.
+- **In-place editing** – edit any record, including its backups and attachments, without deleting and re-adding it.
 - **3-2-1 backup strategy per record** – any number of backup copies (up to 20), each with:
   - Description (with suggestions such as *SIS database backup*, *VM snapshot*, *Immutable backup storage*)
   - Storage media type
@@ -118,9 +120,23 @@ Each record in **Current Data Map** shows:
 
 Use the search box to filter by name, location, tag, standard, or backup description, and the status dropdown to show only records that meet, partially meet, or lack a 3-2-1 strategy.
 
-To change a record, delete it and re-add it (in-place editing is not currently supported).
+### 5. Edit a Record
 
-### 5. Save, Export, and Import
+1. Click **Edit** on a record in **Current Data Map**.
+2. The form changes to **Edit Data Record** and loads the record's fields, tags, standards, backup copies, and attachments. The form gets a gold border, and the record is highlighted in the list.
+3. Make your changes:
+   - Change any field, or check and uncheck tags and standards.
+   - Add, change, or remove backup rows. **Load 3-2-1 Template** replaces the current backup rows.
+   - Under **Existing attachments**, click **×** to remove an attachment. Files you choose in **Attachments** are added to the ones already there.
+4. Click **Save Changes** to update the record in place, or **Cancel Edit** to discard your changes.
+
+Notes:
+- The record keeps its ID and its position in the list.
+- If a record uses a tag or standard that has since been removed from the Schema Manager, it still appears on the form with the label *(not in schema)*. Leave it checked to keep it, or uncheck it to remove it.
+- If you start editing a different record while the form has content, you are asked to confirm before it is discarded.
+- Deleting the record you are editing, or importing a JSON file, resets the form.
+
+### 6. Save, Export, and Import
 
 | Button | Output |
 |---|---|
@@ -267,6 +283,8 @@ Exported JSON and CSV files describe where sensitive data lives and may contain 
 Tested in headless Chromium:
 
 - Entering the Student SSN example produces *Meets 3-2-1*.
+- Editing a record updates it in place, keeping its ID, position, and attachments. Tags removed from the schema stay checked on the record, and the 3-2-1 status is recalculated.
+- Cancelling an edit leaves the record unchanged. Deleting the record being edited resets the form.
 - An HTML/script payload entered as a record name is displayed as plain text and not executed.
 - A crafted import containing a prototype-pollution payload, invalid enumerations, and a non-data-URL attachment was sanitized; the pollution had no effect and the attachment was dropped.
 - No console or CSP errors.
@@ -277,7 +295,6 @@ Not yet tested: Firefox, Safari, Edge, and very large datasets near the stated l
 
 ## Known Limitations
 
-- No in-place editing of records (delete and re-add).
 - No automatic saving; work is lost if not exported.
 - Large attachments increase JSON export size and memory use.
 - The 3-2-1 status reflects documentation only, not verified backup state.
@@ -285,6 +302,12 @@ Not yet tested: Firefox, Safari, Edge, and very large datasets near the stated l
 ---
 
 ## Changelog
+
+### 2.1
+- Added in-place record editing with Save Changes and Cancel Edit, keeping the record's ID and position.
+- Existing attachments can be kept or removed during an edit, and new attachments are added to them.
+- Tags and standards that were removed from the schema stay visible on records being edited.
+- Added protection against double-clicking Save while attachments are still being read.
 
 ### 2.0
 - Added 3-2-1 backup strategy tracking, template, automatic evaluation, and status filtering.

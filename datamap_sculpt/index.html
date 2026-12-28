@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-h9iN5HXf+YHOIe439OAeqfXLWfLqBtQW+ywCxWgFwFA='; style-src 'sha256-cstYertRxPWdTko1b6rlr/sNugBK1lws229XMlJ2454='; img-src 'none'; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YysTPuE8/A0e5QrOz3Pbh4Ll4J0q0wG2rgvbV00Esh8='; style-src 'sha256-AniLOLhm86cbcO9Z7KhhZktDFT8iAhJO+bz7FdP6hpg='; img-src 'none'; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>DataMap Sculptor | Data Classification &amp; 3-2-1 Backup Tracker</title>
 <style>:root { --bg:#f4f7f6; --panel:#fff; --primary:#003366; --secondary:#666; --accent:#d4a017; --border:#ddd; --text:#333; }
@@ -61,6 +61,11 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
 .filters { display:grid; grid-template-columns:2fr 1fr; gap:10px; margin-bottom:10px; }
 .right-align { text-align:right; margin-top:15px; }
 #importInput { display:none; }
+
+.item-actions { float:right; display:flex; gap:6px; }
+button:disabled { opacity:.6; cursor:default; }
+#recordForm.editing { border:2px solid var(--accent); }
+.data-item.being-edited { background:#fffbea; border-left:4px solid var(--accent); padding-left:10px; }
 </style>
 </head>
 <body>
@@ -96,7 +101,7 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
 
   <main>
     <div class="card" id="recordForm">
-      <h3>Add New Data Record</h3>
+      <h3 id="formTitle">Add New Data Record</h3>
       <div class="grid2">
         <div>
           <label for="itemName">Data Element Name</label>
@@ -113,6 +118,7 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
           <textarea id="itemDescription" rows="3" maxlength="4000" placeholder="e.g. Student information system"></textarea>
           <label for="itemFile">Attachments (max 10 MB each)</label>
           <input type="file" id="itemFile" multiple>
+          <div id="existingAttachments" class="file-list hidden"></div>
         </div>
       </div>
 
@@ -127,7 +133,7 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
         </div>
       </div>
 
-      <div class="right-align"><button type="button" id="btnSave">Add to Map</button></div>
+      <div class="right-align"><button type="button" class="secondary hidden" id="btnCancelEdit">Cancel Edit</button> <button type="button" id="btnSave">Add to Map</button></div>
     </div>
 
     <div class="card mt">
@@ -161,6 +167,8 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
   // ---------- STATE ----------
   let dataMap = newMap();
   let dirty = false;
+  let editingId = null;          // id of record being edited, or null when adding
+  let editAttachments = [];      // existing attachments retained during an edit
 
   function newMap() {
     return {
@@ -270,17 +278,30 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
     renderSchemaList('standards', $('standardsList'), $('itemStandardsCheckboxes'), 'itemStandard');
   }
 
-  function renderSchemaList(category, listEl, checksEl, name) {
+  function renderSchemaList(category, listEl, checksEl, name, checkedOverride) {
+    const checked = checkedOverride || getChecked(name);
     listEl.replaceChildren();
     checksEl.replaceChildren();
-    dataMap.config[category].forEach((t, i) => {
+    const schema = dataMap.config[category];
+    schema.forEach((t, i) => {
       const rm = el('button', { cls: 'pill-x', text: '×', attrs: { type: 'button', 'aria-label': 'Remove ' + t } });
       rm.addEventListener('click', () => removeSchemaItem(category, i));
       listEl.appendChild(el('span', { cls: 'tag-pill' }, [document.createTextNode(t + ' '), rm]));
+    });
+    // Values checked on the form (e.g. from a record being edited) that are no longer in the schema stay visible.
+    const extras = checked.filter(v => !schema.includes(v));
+    schema.concat(extras).forEach(t => {
       const cb = el('input', { attrs: { type: 'checkbox', name: name } });
       cb.value = t;
-      checksEl.appendChild(el('label', { cls: 'check' }, [cb, document.createTextNode(' ' + t)]));
+      cb.checked = checked.includes(t);
+      const lbl = el('label', { cls: 'check' }, [cb, document.createTextNode(' ' + t)]);
+      if (extras.includes(t)) lbl.appendChild(el('span', { cls: 'muted', text: ' (not in schema)' }));
+      checksEl.appendChild(lbl);
     });
+  }
+
+  function getChecked(name) {
+    return Array.from(document.querySelectorAll('input[name="' + name + '"]:checked')).map(cb => cb.value);
   }
 
   // ---------- BACKUP ROWS (form) ----------
@@ -360,14 +381,20 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
   async function saveItem() {
     const name = cleanStr($('itemName').value);
     if (!name) return setStatus('Data Element Name is required.', true);
-    if (dataMap.items.length >= LIMITS.items) return setStatus('Record limit reached.', true);
+    const editing = editingId !== null;
+    if (editing && !dataMap.items.some(i => i.id === editingId)) {
+      cancelEdit(true);
+      return setStatus('The record being edited no longer exists. Form reset.', true);
+    }
+    if (!editing && dataMap.items.length >= LIMITS.items) return setStatus('Record limit reached.', true);
 
-    const tags = Array.from(document.querySelectorAll('input[name="itemTag"]:checked')).map(cb => cb.value);
-    const standards = Array.from(document.querySelectorAll('input[name="itemStandard"]:checked')).map(cb => cb.value);
+    const tags = getChecked('itemTag');
+    const standards = getChecked('itemStandard');
 
     const files = Array.from($('itemFile').files || []);
-    if (files.length > LIMITS.attachmentsPerItem) return setStatus('Too many attachments (max ' + LIMITS.attachmentsPerItem + ').', true);
-    const attachments = [];
+    const kept = editing ? editAttachments.slice() : [];
+    if (kept.length + files.length > LIMITS.attachmentsPerItem) return setStatus('Too many attachments (max ' + LIMITS.attachmentsPerItem + ').', true);
+    const attachments = kept;
     for (const file of files) {
       if (file.size > LIMITS.fileBytes) return setStatus('"' + file.name + '" exceeds the 10 MB attachment limit.', true);
       const data = await toBase64(file);
@@ -375,8 +402,8 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
       if (a) attachments.push(a);
     }
 
-    dataMap.items.push(sanitizeItem({
-      id: newId(),
+    const rec = sanitizeItem({
+      id: editing ? editingId : newId(),
       name: name,
       location: $('itemLocation').value,
       description: $('itemDescription').value,
@@ -384,17 +411,78 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
       standards: standards,
       backups: readBackupRows(),
       attachments: attachments
-    }));
+    });
+    if (editing) {
+      const idx = dataMap.items.findIndex(i => i.id === editingId);
+      dataMap.items[idx] = rec;   // replace in place, preserving order and id
+    } else {
+      dataMap.items.push(rec);
+    }
     markDirty();
     resetForm();
     renderMap();
-    setStatus('Record added.');
+    setStatus(editing ? 'Record "' + rec.name + '" updated.' : 'Record added.');
+  }
+
+  function formHasInput() {
+    return !!($('itemName').value.trim() || $('itemLocation').value.trim() || $('itemDescription').value.trim() ||
+      $('backupRows').children.length || ($('itemFile').files && $('itemFile').files.length));
+  }
+
+  function editItem(id) {
+    const it = dataMap.items.find(i => i.id === id);
+    if (!it) return;
+    if (editingId !== id && formHasInput() &&
+        !confirm('Discard the current form contents and edit "' + it.name + '"?')) return;
+    resetForm();
+    editingId = id;
+    editAttachments = it.attachments.map(a => ({ name: a.name, type: a.type, data: a.data }));
+    $('itemName').value = it.name;
+    $('itemLocation').value = it.location;
+    $('itemDescription').value = it.description;
+    renderSchemaList('tags', $('tagsList'), $('itemTagsCheckboxes'), 'itemTag', it.tags.slice());
+    renderSchemaList('standards', $('standardsList'), $('itemStandardsCheckboxes'), 'itemStandard', it.standards.slice());
+    it.backups.forEach(b => addBackupRow(b));
+    renderEditAttachments();
+    updateFormMode();
+    renderMap();
+    $('recordForm').scrollIntoView({ block: 'start' });
+    $('itemName').focus();
+    setStatus('Editing "' + it.name + '". Save changes or cancel.');
+  }
+
+  function cancelEdit(silent) {
+    resetForm();
+    renderMap();
+    if (!silent) setStatus('Edit cancelled.');
+  }
+
+  function renderEditAttachments() {
+    const box = $('existingAttachments');
+    box.replaceChildren();
+    if (editingId === null || !editAttachments.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    box.appendChild(el('div', { cls: 'muted', text: 'Existing attachments (new files are added to these):' }));
+    editAttachments.forEach((f, i) => {
+      const rm = el('button', { cls: 'pill-x', text: '×', attrs: { type: 'button', 'aria-label': 'Remove attachment ' + f.name } });
+      rm.addEventListener('click', () => { editAttachments.splice(i, 1); renderEditAttachments(); });
+      box.appendChild(el('span', { cls: 'tag-pill' }, [document.createTextNode(f.name + ' '), rm]));
+    });
+  }
+
+  function updateFormMode() {
+    const editing = editingId !== null;
+    $('formTitle').textContent = editing ? 'Edit Data Record' : 'Add New Data Record';
+    $('btnSave').textContent = editing ? 'Save Changes' : 'Add to Map';
+    $('btnCancelEdit').classList.toggle('hidden', !editing);
+    $('recordForm').classList.toggle('editing', editing);
   }
 
   function deleteItem(id) {
     const it = dataMap.items.find(i => i.id === id);
     if (!it || !confirm('Delete "' + it.name + '"?')) return;
     dataMap.items = dataMap.items.filter(i => i.id !== id);
+    if (editingId === id) { resetForm(); setStatus('Deleted record that was being edited; form reset.'); }
     markDirty();
     renderMap();
   }
@@ -405,7 +493,12 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
     $('itemDescription').value = '';
     $('itemFile').value = '';
     $('backupRows').replaceChildren();
-    document.querySelectorAll('#recordForm input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+    editingId = null;
+    editAttachments = [];
+    renderSchemaList('tags', $('tagsList'), $('itemTagsCheckboxes'), 'itemTag', []);
+    renderSchemaList('standards', $('standardsList'), $('itemStandardsCheckboxes'), 'itemStandard', []);
+    renderEditAttachments();
+    updateFormMode();
   }
 
   // ---------- RENDER ----------
@@ -442,11 +535,16 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
 
   function renderItem(item) {
     const ev = evaluate321(item);
-    const wrap = el('div', { cls: 'data-item' });
+    const wrap = el('div', { cls: 'data-item' + (item.id === editingId ? ' being-edited' : '') });
 
-    const del = el('button', { cls: 'danger small right', text: 'Delete', attrs: { type: 'button' } });
+    const actions = el('div', { cls: 'item-actions' });
+    const edit = el('button', { cls: 'secondary small', text: item.id === editingId ? 'Editing…' : 'Edit', attrs: { type: 'button', 'aria-label': 'Edit ' + item.name } });
+    if (item.id === editingId) edit.disabled = true;
+    edit.addEventListener('click', () => editItem(item.id));
+    const del = el('button', { cls: 'danger small', text: 'Delete', attrs: { type: 'button', 'aria-label': 'Delete ' + item.name } });
     del.addEventListener('click', () => deleteItem(item.id));
-    wrap.appendChild(del);
+    actions.append(edit, del);
+    wrap.appendChild(actions);
 
     const head = el('div', null, [
       el('strong', { cls: 'item-name', text: item.name }),
@@ -637,6 +735,7 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
         const clean = sanitizeMap(JSON.parse(e.target.result));
         dataMap = clean;
         dirty = false;
+        resetForm();
         renderSchema();
         renderMap();
         setStatus('Imported ' + clean.items.length + ' records.');
@@ -665,11 +764,19 @@ button.linkish { background:none; color:var(--primary); padding:0; text-decorati
     $('newStandard').addEventListener('keydown', e => { if (e.key === 'Enter') addSchemaItem('standards', 'newStandard'); });
     $('btnAddBackup').addEventListener('click', () => addBackupRow());
     $('btnTemplate').addEventListener('click', loadTemplate);
-    $('btnSave').addEventListener('click', () => { saveItem().catch(() => setStatus('Could not save record.', true)); });
+    let saving = false; // prevents double submission while attachments are read
+    $('btnSave').addEventListener('click', () => {
+      if (saving) return;
+      saving = true;
+      $('btnSave').disabled = true;
+      saveItem().catch(() => setStatus('Could not save record.', true))
+        .finally(() => { saving = false; $('btnSave').disabled = false; });
+    });
+    $('btnCancelEdit').addEventListener('click', () => cancelEdit(false));
     $('filterInput').addEventListener('input', renderMap);
     $('filterStatus').addEventListener('change', renderMap);
     window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-    renderSchema();
+    resetForm();
     renderMap();
   }
 
