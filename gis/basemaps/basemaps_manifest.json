@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "layers": [
+    {
+      "name": "Example Area (replace me)",
+      "type": "geojson",
+      "path": "example-area.geojson",
+      "role": "overlay",
+      "default": false,
+      "attribution": "Example data",
+      "style": { "color": "#d9480f", "weight": 2, "fillColor": "#ffa94d", "fillOpacity": 0.2 }
+    }
+  ]
+}

@@ -3,8 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!--
+        Content Security Policy
+        - script-src 'self': no inline script, no eval, no CDN. All JS is served from this folder.
+        - style-src 'unsafe-inline': required ONLY because leaflet.browser.print injects <style> elements
+          for print layout. No application code uses inline styles in markup.
+        - img-src: local images/tiles, data: (Geoman SVG icons), blob: (print), plus the two public tile
+          servers used by the documented "Streets"/"Topography" online base maps (GIS network exception).
+        - connect-src 'self': only same-origin fetches (basemaps/manifest.json and the files it lists).
+        Note: frame-ancestors cannot be set via <meta>; set it as an HTTP header on the web server.
+    -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.tile.opentopomap.org; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+    <meta name="referrer" content="no-referrer">
     <title>Analyst GIS Portal | Standalone</title>
-    
+
     <link rel="stylesheet" href="libs/leaflet.css" />
     <link rel="stylesheet" href="libs/leaflet-geoman.css" />
     <link rel="stylesheet" href="style.css">
@@ -16,30 +29,54 @@
                 <h2>Object Inventory</h2>
                 <p>Security Analyst Field Tool</p>
             </header>
-            
+
             <div id="table-container">
                 <table id="object-table">
                     <thead>
                         <tr>
-                            <th>Type</th>
-                            <th>Name</th>
-                            <th>Actions</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
-                        </tbody>
+                    </tbody>
                 </table>
             </div>
 
             <div class="controls">
-                <button class="primary-btn" onclick="exportGeoJSON()">Export GeoJSON</button>
-                <button class="primary-btn" onclick="exportCSV()">Export CSV Table</button>
-                <input type="file" id="importFile" style="display:none" onchange="importGeoJSON(event)">
-                <button class="secondary-btn" onclick="document.getElementById('importFile').click()">Import GeoJSON</button>
+                <button type="button" class="primary-btn" id="btn-export-geojson">Export GeoJSON</button>
+                <button type="button" class="primary-btn" id="btn-export-csv">Export CSV Table</button>
+                <input type="file" id="importFile" class="visually-hidden" accept=".geojson,.json,application/geo+json,application/json" tabindex="-1" aria-hidden="true">
+                <button type="button" class="secondary-btn" id="btn-import-geojson">Import GeoJSON</button>
             </div>
+
+            <section id="basemap-panel" aria-labelledby="basemap-heading">
+                <h3 id="basemap-heading">Custom Map Layers</h3>
+
+                <div class="basemap-options">
+                    <label for="custom-layer-role">Add as</label>
+                    <select id="custom-layer-role">
+                        <option value="base" selected>Base map</option>
+                        <option value="overlay">Overlay</option>
+                    </select>
+                    <label for="custom-layer-color">Color</label>
+                    <input type="color" id="custom-layer-color" value="#3b6ea5">
+                </div>
+
+                <div class="controls">
+                    <input type="file" id="basemapFile" class="visually-hidden" accept=".geojson,.json,application/geo+json,application/json" tabindex="-1" aria-hidden="true">
+                    <button type="button" class="secondary-btn" id="btn-upload-basemap">Upload GeoJSON Layer</button>
+                    <button type="button" class="secondary-btn" id="btn-reload-server-layers">Reload Server Layers</button>
+                </div>
+
+                <p id="basemap-status" class="status" role="status" aria-live="polite"></p>
+
+                <ul id="custom-layer-list" aria-label="Loaded custom layers"></ul>
+            </section>
         </div>
 
-        <div id="map"></div>
+        <div id="map" role="application" aria-label="Interactive map"></div>
     </div>
 
     <script src="libs/leaflet.js"></script>

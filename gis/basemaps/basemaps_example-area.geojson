@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Example area", "note": "Sample polygon - replace with your own GeoJSON" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-95.30, 38.93], [-95.20, 38.93], [-95.20, 38.99], [-95.30, 38.99], [-95.30, 38.93]]]
+      }
+    }
+  ]
+}
