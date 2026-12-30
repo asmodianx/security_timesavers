@@ -1,149 +1,208 @@
-# Nonprofit Security and CTI Requirements Wizard
+# Nonprofit Security and CTI Requirements Wizard (`npo_riskassessment`)
 
-A standalone, zero-dependency static web application that guides general-purpose nonprofits through cybersecurity intake, threat modeling, attack-surface discovery, control assessment, risk scoring, action planning, and Cyber Threat Intelligence (CTI) requirements generation.
+A standalone, offline, browser-based self-assessment that helps small nonprofits understand their cybersecurity exposure, pick the next three most useful actions, and produce intelligence requirements. Model **4.1** adds controlled answers and a derived **threat profile** so the results can be matched by the **NPO Threat Actor Mapper** against MISP Galaxy threat-actor data and MITRE ATT&CK.
 
-> **Assessment Boundary:** This tool is a **self-assessment**, not an audit, vulnerability scan, penetration test, incident-response service, or legal opinion. If an active compromise is suspected, stop the assessment and follow your incident-response process.
+> **This is a self-assessment, not an audit.** It records whether defined controls exist; it does not test how well they are configured. Framework mappings are analyst judgment and some are marked UNVERIFIED (see [Limitations](#limitations-and-unverified-mappings)).
 
 ---
 
-## Table of Contents
+## Contents
 
 - [Features](#features)
-- [Usage](#usage)
-  - [Running Locally or Hosted](#running-locally-or-hosted)
-  - [Assessment Workflow](#assessment-workflow)
-  - [Data Management & Exports](#data-management--exports)
-- [Architecture & Design](#architecture--design)
-  - [File Structure](#file-structure)
-  - [Risk & Scoring Model](#risk--scoring-model)
-  - [CTI Requirements Generation](#cti-requirements-generation)
-  - [Security & Privacy Design](#security--privacy-design)
-  - [Accessibility & Print Support](#accessibility--print-support)
-- [Browser Compatibility](#browser-compatibility)
-- [License / Attribution](#license--attribution)
+- [Security and privacy design](#security-and-privacy-design)
+- [Installation](#installation)
+- [How to use](#how-to-use)
+- [Saving, importing, and exporting](#saving-importing-and-exporting)
+- [Upgrading from model 4.0](#upgrading-from-model-40)
+- [Export format (model 4.1)](#export-format-model-41)
+- [Using the export with the NPO Threat Actor Mapper](#using-the-export-with-the-npo-threat-actor-mapper)
+- [Testing](#testing)
+- [Limitations and UNVERIFIED mappings](#limitations-and-unverified-mappings)
+- [Changelog](#changelog)
 
 ---
 
 ## Features
 
-- **Zero Dependencies & Offline-First:** Pure HTML, CSS, and vanilla JavaScript. Makes no network requests and requires no build step, backend, or package manager.
-- **9-Step Guided Wizard:** Covers intake, threat modeling, attack-surface discovery, CTI capability scoping, control assessment, results/action planning, engagement runbook, and reporting.
-- **Live Risk Scoring Engine:** Models 16 nonprofit attack paths against 20 tiered security controls, updating the Exposure Index, closed paths, and maturity tier in real time.
-- **Prioritized Recommendations:** Automatically surfaces the top 3 highest-value controls based on modeled risk reduction relative to effort and cost.
-- **Referral & Finding Gates:** Automatically flags high-risk intake conditions (e.g., populations at physical risk, lack of owner authority, suspected active compromise) and administrative account hygiene issues.
-- **Dual JSON Exports:**
-  - Full assessment JSON backup (for saving, sharing, or resuming later).
-  - **CTI Intelligence Requirements Architect** compatible JSON (`GIRs`, `FCRs`, `IERs`, `DIRs`, `PIRs`, `SIRs`).
-- **Print-Ready Reporting:** Dedicated `@media print` stylesheet formats the assessment for PDF export while automatically hiding personal/sensitive leadership checklists.
+- **Nine-step guided wizard:** Start, Intake, Threat model, Attack surface, Intelligence capability, Controls & score, Results, Engagement, Report & export.
+- **Risk-path model:** 16 common nonprofit attack paths (P1–P16) are scored against 20 controls (C1–C20), producing an exposure index (0–100), number of paths closed, and maturity tier (0–3).
+- **Top three recommendations** ranked by modeled index improvement relative to hours and cost.
+- **Plain-language questions** written for non-technical staff. Framework references (ATT&CK, D3FEND, CIS Controls v8, NIST CSF 2.0) are stored as metadata and shown only when **Show framework references** is turned on.
+- **Controlled answers** (Yes / No / Not sure / Not applicable, picklists, counts, dates, ISO country codes) with optional notes fields so owners can still explain.
+- **Model 4.1 question areas:** internet-facing services, email and sign-in platform, sign-in records and alert review, and targeting indicators.
+- **Printable report** (browser Print / Save as PDF) and copy-to-clipboard report text.
+- **Exports:**
+  - Full assessment JSON, including the derived `threatProfile` block.
+  - CTI Intelligence Requirements Architect–compatible JSON (GIRs, FCRs, IERs, DIRs, PIRs, SIRs).
+- **Backward compatibility:** imports model 4.0 files, migrates them to 4.1, and shows a migration summary.
 
----
+## Security and privacy design
 
-## Usage
+- **No network access.** No CDN, no third-party libraries, no analytics. The Content Security Policy is:
+  `default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`
+- **No inline script or style.** All code is in `app.js`; all styling in `styles.css`.
+- **OWASP-aligned input handling:**
+  - Imports are limited to 5 MB, 10 levels of nesting, 10,000 properties, 500 items per array, and 5,000 characters per string.
+  - `__proto__`, `prototype`, and `constructor` keys are rejected.
+  - Every enum, ISO country code, boolean, count, and date is validated; unknown fields and invalid values cause the import to fail with a clear message.
+  - All user text is escaped or written with `textContent` when rendered.
+- **Data stays local.** Progress is saved only to this browser's `localStorage`, and only when you click **Save my progress so far**.
+- **Private notes stay out of exports by default.** Names entered in the "uncomfortable questions" notes are excluded from the JSON export unless you tick **Include private notes**.
+- **The threat profile never contains names or contact details.** It is built only from controlled answers and fixed labels.
 
-### Running Locally or Hosted
+## Installation
 
-1. **Direct local use:** Open `index.html` directly in any modern web browser.
-2. **Static hosting:** Serve `index.html`, `app.js`, and `styles.css` from any static host (e.g., GitHub Pages, Netlify, S3, or an internal web server). When hosting, enable **HTTPS** and configure appropriate server security headers.
-3. **Embedded use:** The app can be embedded inside an `<iframe>` if needed.
+No build step and no server are required.
 
-### Assessment Workflow
+1. Download or clone the repository.
+2. Keep these three files together in one folder:
 
-The wizard is organized into 9 sequential sections accessible via the sidebar navigation (or the **Previous** / **Next** buttons):
+   ```
+   index.html
+   styles.css
+   app.js
+   ```
 
-| Step | Section | Purpose |
-| :--- | :--- | :--- |
-| **1** | **Start** | Privacy notice, assessment boundaries, resume from browser storage, start fresh, or import a JSON file. |
-| **2** | **Intake** | Stage 0 screening (6 intake questions, mission, sectors, regions) with automated **referral/pause triggers**. |
-| **3** | **Threat model** | Worksheet 1: Rate 5 threat actors, inventory 10 asset categories (selecting 2 "crown jewels"), document 3 "bad day" scenarios (Money, Data, Outage), and note prior incidents. |
-| **4** | **Attack surface** | Worksheet 2: Domain/DNS/DMARC status, dynamic tables for **Systems**, **Vendors**, and **Accounts** (with automated admin findings), operational "uncomfortable questions," and private personal hygiene checks. |
-| **5** | **Intelligence capability** | Identify warning recipients, realistic technical capabilities, preferred delivery channels, and product types. |
-| **6** | **Controls & score** | Answer 20 controls (`Yes`, `No`, `Not sure`, `Not applicable`) across Tiers 0–3 and toggle 5 organizational context adjustments. |
-| **7** | **Results** | View the Exposure Index, paths closed (`x/16`), tier reached, top 3 recommended actions, path-by-path breakdown, follow-up list (`Not sure`), and 90-day / 6-month ownership. |
-| **8** | **Engagement** | Advisor runbook covering stages 0–6, review checklist, scope discipline, and pre-engagement checklist. |
-| **9** | **Report & export** | Review the formatted summary report, inspect derived CTI requirements, export JSON files, print/save as PDF, copy report text, or erase local data. |
+3. Open `index.html` in a current desktop browser (tested in Chromium).
 
-### Data Management & Exports
+To host it internally, serve the same three files from any static web server. Adding the CSP above as an HTTP header is recommended.
 
-- **Manual Browser Save:** Progress is **not** auto-saved. Click **Save my progress so far** to store data in `localStorage` under the key `nonprofitRiskWizard.v4`.
-- **JSON Export / Import:** Use **Export full assessment JSON** to create a portable backup file (`nonprofit-risk-assessment-YYYY-MM-DD.json`). Re-import it from the **Start** step (maximum file size: **5 MB**).
-- **CTI Architect Export:** Use **Export CTI Architect JSON** to download derived intelligence requirements (`CTI_Architect_Compatible_YYYY-MM-DD.json`).
-- **Print / PDF:** Use **Print / Save as PDF**. Fields marked with the `.sensitive` class (Part C — personal security) are automatically excluded from print output.
-- **Erase Data:** Click **Erase local data** (or **Restart from scratch**) to remove the locally saved browser copy and reload the form.
+## How to use
 
-> **Important:** Browser `localStorage` is **not encrypted**, and full JSON exports include **all** recorded responses (even sections hidden during printing). Do not enter passwords, credentials, full SSNs, bank account numbers, or protected client details.
+Plan on about 60–90 minutes for a first pass. Answer **Not sure** rather than guessing; "Not sure" answers are listed in the report as items to confirm.
 
----
+1. **Start** — Read the scope notes. Use **Resume saved progress** if you saved earlier, or **Import** to load a JSON file.
+2. **Intake** — Organization name, mission, who handles technology, and referral triggers. If the page says **Refer or pause** (for example, possible active compromise), stop and get help first.
+   - Pick your **primary country** and any **other countries** from the lists. Use the regions box for U.S. states or metro areas.
+   - Answer the two targeting questions: threats or harassment in the past two years, and topics a government or group opposes.
+3. **Threat model** — Rate the five threat actors, mark the information you hold and your **crown jewels**, tick past incidents, and describe what is most likely, most damaging, and what you are least prepared for (choose the closest category, then add your own words).
+4. **Attack surface** —
+   - **Internet-facing services:** website platform, who updates it, any self-run servers, remote-access methods, and who updates those.
+   - **Email and sign-in:** email service, type of second sign-in step, and whether older sign-in methods are turned off.
+   - **Sign-in records:** whether sign-ins are recorded and whether anyone reads security alerts.
+   - **Tables:** fill in Systems (second-step type, reachable from the internet, shared login), Vendors (breach-notice commitment, holds crown jewels), and Accounts (email, money, admin, still active, date last reviewed).
+   - **Uncomfortable questions:** answer Yes / No / Not sure and give a count where asked. Put names only in the private notes.
+5. **Intelligence capability** — Who receives security information, what they can act on, and preferred formats.
+6. **Controls & score** — Answer C1–C20. Each control shows what "done" looks like. The score updates as you go.
+7. **Results** — Review the exposure index, paths closed, tier, top three recommendations, and attack-path table. Assign an owner and due date to each recommendation.
+8. **Engagement** — Optional checklist for advisors running this with an organization.
+9. **Report & export** — Review the report, then **Print / Save as PDF**, **Copy report text**, **Export JSON**, or **Export CTI Architect JSON**.
 
-## Architecture & Design
+**Show framework references** (in the header) displays ATT&CK, D3FEND, CIS, and CSF tags under each question and control. It is meant for IT providers and advisors; it does not appear in print.
 
-### File Structure
+## Saving, importing, and exporting
+
+| Action | What it does |
+|---|---|
+| **Save my progress so far** | Stores the assessment in this browser's `localStorage`. Not automatic. |
+| **Resume saved progress** | Loads and re-validates the saved copy (4.0 copies are migrated). |
+| **Import** | Loads a 4.0 or 4.1 JSON file after validation. Click Save afterwards to keep it in the browser. |
+| **Export JSON** | Downloads `nonprofit-risk-assessment-YYYY-MM-DD.json` with `meta`, `responses`, `tables`, and a freshly built `threatProfile`. |
+| **Export CTI Architect JSON** | Downloads intelligence requirements in the CTI Intelligence Requirements Architect format. |
+| **Erase** | Clears the browser copy and reloads. Export first if you need a copy. |
+
+Treat exported JSON as **sensitive**: the full export contains free-text answers, table contents, and (if you chose) private notes. Share the report or the `threatProfile` when less detail is needed.
+
+## Upgrading from model 4.0
+
+Import a 4.0 file normally. The wizard converts free text to controlled values **only when the meaning is clear**; otherwise it leaves the answer as `unknown` or blank and keeps the original text in a notes field. A banner lists every change (before → after, and the rule used).
+
+| 4.0 field | 4.1 rule |
+|---|---|
+| Country text | Exact name or known alias (e.g., "united states of america", "USA", "UK") → ISO code; anything else is kept in the regions notes. |
+| Systems `mfa` | SMS/text → `sms`; authenticator/app/push/TOTP → `app`; security key/passkey/FIDO → `key`; 1fa/none/off → `none`; anything else (including `2fa`, `mfa`, `yes`) → `unknown`. |
+| Vendors `notice` | Contract/SLA/DPA → `contractual`; informal/verbal → `informal`; no/none → `none`; anything else → `unknown`. |
+| Accounts yes/no | yes/true/x → `true`; no/false → `false`; anything else → `null`. |
+| Uncomfortable questions | no/none/nobody → No; "n/a" → left blank; named items → Yes (with count for the leavers question). Original text moves to private notes. |
+| Email provider | Derived from the "where does email live" text when it names a recognized service; multiple → `mixed`. |
+| Least prepared for | Category set only when exactly one keyword category matches. |
+
+Review the converted answers, fill in the new 4.1 questions, then **Save** and **Export**.
+
+## Export format (model 4.1)
 
 ```text
-├── index.html   # Semantic HTML structure, 9 wizard steps, strict CSP meta tag
-├── app.js       # Data model (v4.0), DOM rendering, scoring engine, CTI generator, import/export
-└── styles.css   # Responsive layout, CSS custom properties, dark mode, print stylesheet
+{
+  meta:          { modelVersion: "4.1", created, updated, migratedFrom?, privateNotesIncluded },
+  responses:     { intake, profile, threat, surface, controls, context, plan, intelligence, engagement },
+  tables:        { systems[], vendors[], accounts[] },
+  threatProfile: { ...derived, read-only... }
+}
 ```
 
-### Risk & Scoring Model
+Key enumerations:
 
-The application uses **Model Version `4.0`**, which evaluates residual risk relative to the organization's own unmitigated baseline (it is **not** a breach probability or a cross-organization benchmark):
+| Field | Allowed values |
+|---|---|
+| `tables.systems[].mfa`, `surface.identity.mfaType` | `none`, `sms`, `app`, `key`, `unknown` |
+| `tables.vendors[].notice` | `contractual`, `informal`, `none`, `unknown` |
+| `surface.web.platform` | `static`, `wordpress`, `othercms`, `builder`, `none`, `unknown` |
+| `surface.web.patchOwner`, `surface.infraPatchOwner` | `staff`, `volunteer`, `contractor`, `provider`, `nobody`, `unknown`, `na` |
+| `surface.remoteAccess.*` | `vpn`, `rdp`, `remoteSupport`, `ssh`, `none`, `unknown` (booleans) |
+| `surface.identity.provider` | `microsoft365`, `google`, `hosting`, `consumer`, `mixed`, `other`, `unknown` |
+| Yes/No questions | `Yes`, `No`, `Not sure` (plus `Not applicable` for controls and legacy sign-in) |
+| Countries | ISO 3166-1 alpha-2 codes |
 
-- **Attack Paths (`PATHS`):** 16 nonprofit-specific scenarios (`P1`–`P16`), each with a base impact ($i \in [3, 5]$) and likelihood ($l \in [3, 4]$).
-- **Context Adjustments:** Five checkboxes (`onlineDonations`, `clientRecords`, `largePayments`, `more10`, `mixedEmail`) raise both $i$ and $l$ by $1$ (capped at $5$) on applicable paths.
-- **Inherent Risk:** For each path, $\text{inherent} = i \times l$.
-- **Controls (`CONTROLS`):** 20 controls (`C1`–`C20`) grouped into **Tiers 0–3**, each with estimated effort hours ($h$), cost tier (`$0`, `low`, `paid`), and per-path reduction factors ($r$).
-- **Residual Risk:** Only controls answered `Yes` reduce risk (`Not sure` scores the same as `No`). For each path:
-  $$\text{residual} = \max\left(0.08 \times \text{inherent},\; \text{inherent} \times \prod_{c \in \text{Yes}} (1 - r_c)\right)$$
-- **Exposure Index:**
-  $$\text{Index} = \text{round}\left(\frac{\sum \text{residual}}{\sum \text{inherent}} \times 100\right)$$
-- **Path Status Thresholds:**
-  - **Closed:** $\text{residual} / \text{inherent} \le 0.25$
-  - **Reduced:** $0.25 < \text{residual} / \text{inherent} < 0.75$
-  - **Open:** $\text{residual} / \text{inherent} \ge 0.75$
-- **Maturity Tier:** Highest sequential tier ($0$–$3$) in which **every** control in that tier is answered `Yes`.
-- **Action Prioritization:** Remaining actionable controls are ranked by:
-  $$\text{priority} = \frac{\Delta\text{Index}}{(h / 3) + \text{costWeight} + 1}$$
-  where `costWeight` is `0` (`$0`), `1` (`low`), or `2` (`paid`).
+### `threatProfile` (derived, read-only)
 
-### CTI Requirements Generation
+Rebuilt on every export; any imported `threatProfile` is discarded.
 
-The `architectStore()` function transforms assessment inputs into structured requirements compatible with the **CTI Intelligence Requirements Architect**:
+| Key | Contents |
+|---|---|
+| `countries` | ISO code, English name, MISP spelling(s), primary flag |
+| `sectors`, `mispTerms` | Selected sectors and MISP `cfr-target-category` terms |
+| `incidents` | Past incidents with ATT&CK IDs and MISP `cfr-type-of-incident` values |
+| `attentionLevel` | `general`, `possible`, or `high`, plus `attentionSources` |
+| `exposedTechniques` | ATT&CK IDs, each with the source question/control and status (`gap`, `partial`, `unknown`, `exposed`, `observed`) |
+| `controlGaps` | Controls not answered Yes/N/A, with D3FEND, CIS, CSF, and behavior tags |
+| `behaviorWeights` | Weight and source questions per Mapper group: financial, ransomware, credential, espionage, hacktivism, web, harassment, supplychain, destructive |
+| `crownJewels` | Selected crown-jewel asset labels |
+| `internetFacing` | Website, self-hosting, remote access, email, MFA, legacy sign-in, and logging answers |
 
-- **GIRs (`GIR-001`–`GIR-003`):** General Intelligence Requirements covering mission/sector, crown jewels/critical assets, and technologies/vendors.
-- **FCRs (`FCR-001`–`FCR-003`):** Functional Collection Requirements linked to each GIR.
-- **IERs (`IER-001`–`IER-002`):** Information Extraction Requirements for campaign targeting and vulnerability exploitation status.
-- **DIRs (`DIR-001`+):** Data/Collection requirements generated dynamically from each row in the **Systems** table.
-- **PIRs (`PIR-001`–`PIR-002`):** Priority Intelligence Requirements focused on actionable threats and active exploitation.
-- **SIRs (`SIR-001`+):** Specific Intelligence Requirements generated from selected prior incidents (excluding `"None known"`).
+**Attention level rule:**
+- **high** — threatened in the past two years, targeted attention = Yes, dangerous-population = Yes, a high-attention sector (human rights, advocacy, journalism, democracy, legal, international development, humanitarian), or an opposed topic selected.
+- **possible** — none of the above, but one of those answers is "Not sure" or "least prepared for" is a targeted attack.
+- **general** — otherwise.
 
-### Security & Privacy Design
+**Behavior weight rule:** past incident +1.5; unfavorable answer or control gap +1; "Not sure"/unknown +0.5; "least prepared for" category +1.
 
-- **Strict Content Security Policy (CSP):** `index.html` enforces:
-  `default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`
-- **XSS Mitigation:** All user-supplied text rendered via HTML templates is escaped with `h()`, and dynamic tables/CTI lists are built using safe DOM methods (`createElement`, `textContent`, `replaceChildren`).
-- **Import Validation & Prototype Pollution Defense:** `validateImport()` and `inspectTree()` enforce:
-  - Maximum file size of `5 MB`.
-  - Maximum object nesting depth of `10`, max `500` array elements, max `10,000` properties, and max `5,000` characters per string.
-  - Rejection of forbidden keys (`__proto__`, `prototype`, `constructor`).
-  - Strict verification of `meta.modelVersion === '4.0'` and required table schemas.
-- **Print Privacy:** Personal security hygiene fields (Part C) carry the `.sensitive` class and are hidden via `@media print`.
+## Using the export with the NPO Threat Actor Mapper
 
-### Accessibility & Print Support
+1. Export JSON from the wizard.
+2. Load it into the NPO Threat Actor Mapper along with MISP Galaxy `threat-actor.json`.
 
-- Semantic HTML landmarks (`<header>`, `<main>`, `<nav>`, `<section>`, `<fieldset>`, `<legend>`).
-- Screen-reader helpers (`.sr-only`, `aria-label`, `aria-current="step"`, `role="status"`, `aria-live="polite"`).
-- High-visibility keyboard focus indicators (`outline: 3px solid var(--focus)`).
-- Responsive layout collapsing sidebar navigation to a horizontal scrollable bar below `800px`.
-- Automatic dark mode via `@media (prefers-color-scheme: dark)`.
+> **Compatibility:** Mapper v1.1.0 accepts model 4.0 only. It must be updated to read model 4.1 and the `threatProfile` block (accept `4.1`, read countries/sectors/incidents from `threatProfile`, use the table enums instead of free-text parsing, seed behavior weights, and feed `exposedTechniques` into recommendations). Until then, keep a 4.0 export for use with the current Mapper.
 
----
+## Testing
 
-## Browser Compatibility
+Executed in headless Chromium against the delivered files:
 
-Works in all modern evergreen browsers (Chrome, Firefox, Edge, Safari) with JavaScript and `localStorage` enabled. Clipboard copy falls back gracefully to manual selection if the Clipboard API is unavailable.
+- Page loads with no console or page errors.
+- A real 4.0 export imports, migrates to 4.1, and shows the migration summary.
+- Export → import → export produces identical data.
+- Private notes are excluded from export by default; the threat profile contains no names, emails, or organization identifiers from the sample.
+- Every new input binds and exports correctly; save → reload → resume preserves multi-select countries.
+- Rejected as expected: invalid enum, invalid ISO code, invalid date, free text in enum/boolean table cells, wrong model version, `__proto__` key, files over 5 MB, strings over 5,000 characters.
+- Script in user text renders as plain text.
 
----
+**Not tested:** Firefox, Safari, mobile browsers, screen readers, print/PDF layout, CSP delivered as an HTTP header, and Mapper consumption of 4.1 files.
 
-## License / Attribution
+## Limitations and UNVERIFIED mappings
 
-No license file is currently included in the repository. Add a `LICENSE` file if you intend to distribute or open-source this project.
+- The exposure index measures modeled control coverage against the organization's own baseline. It is **not** a breach probability and should not be used to compare organizations.
+- ATT&CK technique IDs, D3FEND technique names, CIS Controls v8 safeguard numbers, and NIST CSF 2.0 categories were assigned by analyst judgment and **not checked against official releases or crosswalks**. Verify before relying on them.
+- MISP sector and incident terms exist in the referenced `threat-actor.json`; how they are assigned to wizard sectors and incidents is judgment. "Environmental" has no matching MISP term.
+- Country names come from the browser's Unicode CLDR data, not the ISO maintenance agency's official short names.
+- Self-reported answers may be incomplete or inaccurate. Confirm "Not sure" items with whoever manages each system.
+
+## Changelog
+
+### 4.1
+- Controlled answers for countries, systems MFA, accounts, vendor breach notice, uncomfortable questions, and "least prepared for."
+- New questions: internet-facing services, email and sign-in platform, sign-in records and alert review, targeting indicators.
+- Framework metadata on questions and controls C1–C20, with an optional display toggle.
+- Derived `threatProfile` in the JSON export; private notes excluded by default.
+- 4.0 import and migration with a summary banner; validation for every new enum, code, and date.
+
+### 4.0
+- Previous release: risk-path model, controls C1–C20, report, print, and CTI Architect export.
