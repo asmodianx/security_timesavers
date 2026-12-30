@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>NPO Threat Actor Mapper</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>NPO Threat Actor Mapper</h1>
+    <span id="status" class="status" role="status" aria-live="polite">No data loaded</span>
+  </div>
+</header>
+<main>
+  <section class="panel no-print" aria-labelledby="introH">
+    <h2 id="introH">What this does</h2>
+    <p>This standalone tool combines a <strong>Nonprofit Security and CTI Requirements Wizard</strong> assessment export with <strong>MISP Galaxy</strong> cluster files you download yourself. It screens for threat actors whose recorded targeting, geography, behavior, and ATT&amp;CK techniques resemble your organization's risk profile, then recommends defensive focus areas using MITRE D3FEND tactics, CIS Controls v8 IG1 safeguards, and the wizard's own controls.</p>
+    <div class="warning"><strong>Screening, not attribution.</strong> Results show which publicly documented actors are <em>plausibly relevant</em> to your profile. They are not evidence that any actor is targeting you. MISP Galaxy coverage of targeting is uneven, and most incidents affecting small nonprofits come from opportunistic crime that is not attributed to a named group.</div>
+    <p class="small">All processing happens in this browser tab. The app makes no network requests, stores nothing in browser storage, and discards data when the tab is closed.</p>
+  </section>
+
+  <section class="panel no-print" aria-labelledby="s1H">
+    <h2 id="s1H">1. Load the risk assessment</h2>
+    <p>Use <strong>Export full assessment JSON</strong> from the wizard (model version 4.1 recommended; 4.0 is also accepted). A <strong>CTI Architect JSON</strong> export is accepted with reduced accuracy.</p>
+    <label class="button" for="assessmentFile">Choose assessment JSON</label>
+    <input class="sr-only" id="assessmentFile" type="file" accept="application/json,.json">
+    <div id="assessmentMsg" class="msg" role="status" aria-live="polite"></div>
+    <div id="profileEditor" hidden>
+      <h3>Profile used for matching</h3>
+      <p class="small">Values were extracted from the assessment. Adjust them here if needed; changes affect only this analysis.</p>
+      <fieldset><legend>Organization sectors</legend><div id="sectorBoxes" class="grid3"></div></fieldset>
+      <div class="grid2">
+        <div class="field"><label for="countryInput">Countries or regions of operation (comma separated)</label><input id="countryInput" type="text" maxlength="500"></div>
+        <div class="field"><label for="attentionSel">Could the mission attract targeted attention?</label>
+          <select id="attentionSel"><option value="">Not answered</option><option>Yes</option><option>No</option><option>Not sure</option></select></div>
+      </div>
+      <div id="profileSummary"></div>
+      <details id="extractDetails">
+        <summary>Data extracted from the assessment (review before analyzing)</summary>
+        <div id="extractWarnings"></div>
+        <div id="extractTable" class="table-wrap"></div>
+        <div id="extractSignals"></div>
+        <div id="extractIgnored"></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="panel no-print" aria-labelledby="s2H">
+    <h2 id="s2H">2. Download and load MISP Galaxy data</h2>
+    <p>Download these files from the MISP Galaxy repository on GitHub (open the link, then use <strong>Download raw file</strong>), and load them below. You can select several files at once.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">File</th><th scope="col">Need</th><th scope="col">Used for</th><th scope="col">Links</th></tr></thead>
+      <tbody id="datasetLinks"></tbody>
+    </table></div>
+    <p class="small">Other clusters in the <a id="clustersLink" rel="noopener noreferrer" target="_blank">clusters folder</a> whose category is <code>actor</code> are also accepted. Clusters of other categories are ignored.</p>
+    <label class="button" for="galaxyFiles">Choose MISP Galaxy JSON files</label>
+    <input class="sr-only" id="galaxyFiles" type="file" accept="application/json,.json" multiple>
+    <div id="galaxyMsg" class="msg" role="status" aria-live="polite"></div>
+    <div id="datasetTable" class="table-wrap" hidden></div>
+    <div id="galaxyChecks"></div>
+    <div class="toolbar"><button type="button" class="secondary" id="clearGalaxyBtn">Unload MISP data</button></div>
+  </section>
+
+  <section class="panel no-print" aria-labelledby="s3H">
+    <h2 id="s3H">3. Analyze</h2>
+    <div class="grid3">
+      <div class="field"><label for="minScore">Minimum relevance score (0–100)</label><input id="minScore" type="number" min="0" max="100" value="30"></div>
+      <div class="field"><label for="maxActors">Maximum actors listed (5–200)</label><input id="maxActors" type="number" min="5" max="200" value="25"></div>
+      <div class="field checkbox"><label><input id="useDesc" type="checkbox" checked> Count matches found only in actor descriptions (half weight)</label></div>
+    </div>
+    <div class="toolbar"><button type="button" id="analyzeBtn" disabled>Identify potential threat actors</button></div>
+    <div id="analyzeMsg" class="msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" id="resultsPanel" aria-labelledby="resH" hidden>
+    <h2 id="resH">Results</h2>
+    <div id="resultsSummary" class="cards"></div>
+    <h3>Potential threat actors</h3>
+    <div class="field no-print"><label for="actorFilter">Filter listed actors</label><input id="actorFilter" type="search" maxlength="100" placeholder="Name, synonym, type, or country"></div>
+    <div id="actorList"></div>
+    <h3>Risk sources not represented in MISP actor data</h3>
+    <div id="nonMisp"></div>
+    <h3>Recommended defensive focus areas</h3>
+    <p class="small">Ranked by combined weight from open risk paths, assessment findings, exposed ATT&amp;CK techniques, behaviors of the listed actors, and techniques those actors are documented to use. D3FEND technique names are a starting point; confirm details at <a id="d3fendLink" rel="noopener noreferrer" target="_blank">d3fend.mitre.org</a>.</p>
+    <div id="focusList"></div>
+    <h3>Method and limitations</h3>
+    <div id="methodNotes"></div>
+    <h3 class="no-print">Export</h3>
+    <div class="toolbar no-print">
+      <button type="button" id="exportJsonBtn">Export results JSON</button>
+      <button type="button" id="exportCsvBtn">Export actors CSV</button>
+      <button type="button" id="printBtn" class="secondary">Print / Save as PDF</button>
+    </div>
+    <p class="small no-print">Exports contain your sector, geography, findings, and exposed-technique profile. Review before sharing.</p>
+  </section>
+</main>
+<footer><p class="small">MISP Galaxy content is provided by the MISP Project and contributors under its repository license. MITRE ATT&amp;CK® and D3FEND™ are trademarks of The MITRE Corporation. CIS Controls® is a trademark of the Center for Internet Security. This tool is not affiliated with these organizations.</p></footer>
+<script src="app.js" defer></script>
+</body>
+</html>
