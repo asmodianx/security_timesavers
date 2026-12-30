@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Compliance Cadence Planner</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="app-header no-print">
+  <div class="brand">
+    <h1>Compliance Cadence Planner</h1>
+    <p class="sub">Select regimes, scope activities, set cadences, then export JSON, iCalendar, and printable reports. Runs fully offline.</p>
+  </div>
+  <div class="header-actions">
+    <span id="saveStatus" class="save-status" aria-live="polite"></span>
+  </div>
+</header>
+
+<nav class="tabs no-print" role="tablist" aria-label="Planner steps">
+  <button type="button" role="tab" class="tab" id="tab-frameworks" aria-controls="panel-frameworks" aria-selected="true">1. Compliance requirements</button>
+  <button type="button" role="tab" class="tab" id="tab-plan" aria-controls="panel-plan" aria-selected="false">2. Plan settings</button>
+  <button type="button" role="tab" class="tab" id="tab-activities" aria-controls="panel-activities" aria-selected="false">3. Activities &amp; records</button>
+  <button type="button" role="tab" class="tab" id="tab-export" aria-controls="panel-export" aria-selected="false">4. Import / Export</button>
+  <button type="button" role="tab" class="tab" id="tab-reports" aria-controls="panel-reports" aria-selected="false">5. Reports</button>
+</nav>
+
+<div id="toast" class="toast no-print" role="status" aria-live="polite" hidden></div>
+
+<main>
+  <section id="panel-frameworks" class="panel no-print" role="tabpanel" aria-labelledby="tab-frameworks">
+    <h2>Which compliance requirements apply to you?</h2>
+    <p class="hint">Selections determine which unified activities are offered, which framework-specific checklist steps are included, and how the recommended cadence is calculated (strictest mandatory cadence among selected regimes; otherwise the shortest org-defined/recommended cadence; event-driven items are listed as triggers).</p>
+    <div id="regimeList" class="regime-grid"></div>
+    <div class="row gap">
+      <button type="button" id="btnSelectAllRegimes" class="btn">Select all</button>
+      <button type="button" id="btnClearRegimes" class="btn">Clear</button>
+    </div>
+    <div id="regimeSummary" class="callout" aria-live="polite"></div>
+    <details class="disclaimer">
+      <summary>Dataset caveats</summary>
+      <ul id="caveatList"></ul>
+    </details>
+  </section>
+
+  <section id="panel-plan" class="panel no-print" role="tabpanel" aria-labelledby="tab-plan" hidden>
+    <h2>Plan settings</h2>
+    <form id="planForm" class="form-grid" novalidate>
+      <label>Organization
+        <input type="text" id="planOrg" maxlength="200" autocomplete="organization">
+      </label>
+      <label>Plan name
+        <input type="text" id="planName" maxlength="200">
+      </label>
+      <label>Plan owner / contact
+        <input type="text" id="planOwner" maxlength="200">
+      </label>
+      <label>Plan start date (default first due date)
+        <input type="date" id="planStart" required>
+      </label>
+      <label>Plan end date (optional; recurrences stop here)
+        <input type="date" id="planEnd">
+      </label>
+      <label class="check">
+        <input type="checkbox" id="planReminder">
+        Add a single reminder event on the end date to review and update the compliance cadence
+      </label>
+      <fieldset class="span2">
+        <legend>Calendar event timing</legend>
+        <label class="check"><input type="radio" name="planTiming" value="allday" id="timingAllDay"> All-day events</label>
+        <label class="check"><input type="radio" name="planTiming" value="timed" id="timingTimed"> Timed events (floating local time)</label>
+        <div class="row gap">
+          <label>Start time <input type="time" id="planTime"></label>
+          <label>Duration (minutes) <input type="number" id="planDuration" min="5" max="1440" step="5"></label>
+        </div>
+      </fieldset>
+      <label class="span2">Plan notes
+        <textarea id="planNotes" rows="3" maxlength="4000"></textarea>
+      </label>
+    </form>
+    <p id="planErrors" class="error" aria-live="polite"></p>
+  </section>
+
+  <section id="panel-activities" class="panel no-print" role="tabpanel" aria-labelledby="tab-activities" hidden>
+    <div class="split">
+      <div class="catalog-col">
+        <h2>Applicable activities</h2>
+        <p class="hint">Add an activity to create a scoped record. Add the same activity more than once for different scopes (e.g., workstations vs. servers).</p>
+        <div class="row gap">
+          <input type="search" id="catalogFilter" placeholder="Filter activities" maxlength="100" aria-label="Filter activities">
+        </div>
+        <div class="row gap">
+          <button type="button" id="btnAddAllApplicable" class="btn">Add all not yet added</button>
+          <button type="button" id="btnAddCustom" class="btn">+ Custom activity</button>
+        </div>
+        <ul id="catalogList" class="catalog-list"></ul>
+      </div>
+      <div class="records-col">
+        <h2>Configured records <span id="recordCount" class="badge"></span></h2>
+        <div class="table-wrap">
+          <table class="records">
+            <thead>
+              <tr><th scope="col">On</th><th scope="col">Activity / title</th><th scope="col">Scope</th><th scope="col">Cadence</th><th scope="col">First due</th><th scope="col">Lead</th><th scope="col">Actions</th></tr>
+            </thead>
+            <tbody id="recordsBody"></tbody>
+          </table>
+        </div>
+        <p id="recordsEmpty" class="hint">No records yet. Add activities from the list.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-export" class="panel no-print" role="tabpanel" aria-labelledby="tab-export" hidden>
+    <h2>Import / Export</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>Configuration JSON</h3>
+        <p>Exports regimes, plan settings, and all records (scope, cadence, checklist edits).</p>
+        <button type="button" id="btnExportJson" class="btn primary">Export configuration (.json)</button>
+      </div>
+      <div class="card">
+        <h3>iCalendar (.ics)</h3>
+        <p>One recurring event per enabled, scheduled record (RRULE per cadence, UNTIL the plan end date if set), plus the optional end-date review reminder. Event-driven records are not scheduled.</p>
+        <button type="button" id="btnExportIcs" class="btn primary">Export calendar (.ics)</button>
+      </div>
+      <div class="card">
+        <h3>Import configuration</h3>
+        <p>Loads a previously exported configuration JSON (max 5 MB). Replaces the current plan.</p>
+        <label class="btn file-btn">Choose JSON file…
+          <input type="file" id="importFile" accept=".json,application/json" class="visually-hidden">
+        </label>
+      </div>
+      <div class="card">
+        <h3>Recovery copy</h3>
+        <p id="recoveryInfo">If an autosaved plan ever fails to restore, a copy of the raw data is kept here so it is not overwritten.</p>
+        <button type="button" id="btnDownloadRecovery" class="btn" disabled>Download recovery copy</button>
+        <button type="button" id="btnDiscardRecovery" class="btn danger" disabled>Discard recovery copy</button>
+      </div>
+      <div class="card">
+        <h3>Reset</h3>
+        <p>Clears the plan and the autosaved copy in this browser.</p>
+        <button type="button" id="btnReset" class="btn danger">Start a new plan</button>
+      </div>
+    </div>
+    <div id="exportMessages" class="callout" aria-live="polite"></div>
+  </section>
+
+  <section id="panel-reports" class="panel no-print" role="tabpanel" aria-labelledby="tab-reports" hidden>
+    <h2>Printable reports</h2>
+    <form id="reportForm" class="form-grid" novalidate>
+      <label>From <input type="date" id="repFrom"></label>
+      <label>To <input type="date" id="repTo"></label>
+      <label class="check"><input type="checkbox" id="repChecklist" checked> Include checklists (by-day list)</label>
+      <label class="check"><input type="checkbox" id="repSummarizeDaily" checked> Summarize daily activities once instead of listing every day</label>
+      <label class="check"><input type="checkbox" id="repEventDriven" checked> Include event-driven (unscheduled) activities appendix</label>
+    </form>
+    <div class="row gap">
+      <button type="button" id="btnPreviewDay" class="btn">Preview by-day list</button>
+      <button type="button" id="btnPreviewMonth" class="btn">Preview monthly view</button>
+      <button type="button" id="btnPrintDay" class="btn primary">Print by-day list</button>
+      <button type="button" id="btnPrintMonth" class="btn primary">Print monthly view</button>
+    </div>
+    <p class="hint">Use the browser print dialog and choose “Save as PDF”. Range is limited to 36 months.</p>
+    <p id="reportErrors" class="error" aria-live="polite"></p>
+  </section>
+
+  <div id="reportArea" class="report-area" aria-live="polite"></div>
+</main>
+
+<dialog id="recordDialog" class="record-dialog" aria-labelledby="dlgTitle">
+  <form id="recordForm" method="dialog" novalidate>
+    <header class="dlg-header">
+      <h2 id="dlgTitle">Edit record</h2>
+      <button type="button" class="btn icon" id="dlgClose" aria-label="Close editor">✕</button>
+    </header>
+    <div class="dlg-body">
+      <div id="dlgActivityInfo" class="activity-info"></div>
+
+      <div class="form-grid">
+        <label class="span2">Record title
+          <input type="text" id="fTitle" maxlength="200" required>
+        </label>
+        <label class="check"><input type="checkbox" id="fEnabled"> Enabled (included in calendar and reports)</label>
+        <span></span>
+
+        <fieldset class="span2">
+          <legend>Scope</legend>
+          <div class="form-grid">
+            <label>Scope type
+              <select id="fScopeType">
+                <option value="assets">List of assets / systems (e.g., workstations)</option>
+                <option value="application">Specific application</option>
+                <option value="situation">Situation / process</option>
+                <option value="organization">Organization-wide</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label>Scope label
+              <input type="text" id="fScopeLabel" maxlength="200" placeholder="e.g., Finance workstations">
+            </label>
+            <label class="span2">Scope items / criteria (one per line)
+              <textarea id="fScopeItems" rows="4" maxlength="20000" placeholder="e.g.&#10;FIN-WS-001&#10;FIN-WS-002"></textarea>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="span2">
+          <legend>Cadence</legend>
+          <div id="fRecommendedInfo" class="hint"></div>
+          <label class="check"><input type="radio" name="fCadenceMode" value="recommended" id="fModeRec"> Use recommended cadence</label>
+          <label class="check"><input type="radio" name="fCadenceMode" value="custom" id="fModeCustom"> Custom cadence</label>
+          <label class="check"><input type="radio" name="fCadenceMode" value="event" id="fModeEvent"> Event-driven only (not scheduled)</label>
+          <div class="row gap" id="customCadenceRow">
+            <label>Every <input type="number" id="fInterval" min="1" max="3650" step="1"></label>
+            <label>Unit
+              <select id="fUnit">
+                <option value="day">day(s)</option>
+                <option value="week">week(s)</option>
+                <option value="month">month(s)</option>
+                <option value="year">year(s)</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" id="fWeekdays"> Weekdays only (daily, interval 1)</label>
+          </div>
+          <div class="row gap">
+            <label>First due date (blank = plan start) <input type="date" id="fStart"></label>
+          </div>
+          <p id="fCadenceWarn" class="warn" aria-live="polite"></p>
+        </fieldset>
+
+        <label>Lead role
+          <select id="fLeadRole"></select>
+        </label>
+        <label>Assignee (name / team)
+          <input type="text" id="fAssignee" maxlength="200">
+        </label>
+        <label class="span2">Reference (optional: internal control ID, ticket, or requirement citation)
+          <input type="text" id="fReference" maxlength="300">
+        </label>
+        <label class="span2">Notes
+          <textarea id="fNotes" rows="3" maxlength="4000"></textarea>
+        </label>
+      </div>
+
+      <fieldset class="checklist-fs">
+        <legend>Checklist</legend>
+        <div class="row gap">
+          <button type="button" id="btnAddStep" class="btn">+ Add step</button>
+          <button type="button" id="btnResetChecklist" class="btn">Reset to recommended</button>
+        </div>
+        <ol id="checklistEditor" class="checklist-editor"></ol>
+      </fieldset>
+      <p id="dlgErrors" class="error" aria-live="polite"></p>
+    </div>
+    <footer class="dlg-footer">
+      <button type="button" id="dlgCancel" class="btn">Cancel</button>
+      <button type="button" id="dlgSave" class="btn primary">Save record</button>
+    </footer>
+  </form>
+</dialog>
+
+<script src="catalog.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
