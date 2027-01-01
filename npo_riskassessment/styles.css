@@ -9,3 +9,8 @@ body.show-fw .fwref{display:block}
 select[multiple]{min-height:8rem}
 [hidden]{display:none!important}
 @media print{.fwref{display:none!important}}
+  /* 4.2 additions */
+  .ctl-detail{margin:.8rem 0 .2rem}
+  .ctl-detail .grid2{margin-top:.6rem}
+  .ctl-detail label{display:block;font-weight:500}
+  #remoteAccessDetail fieldset label{display:block;font-weight:500}
