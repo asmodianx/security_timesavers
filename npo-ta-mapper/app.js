@@ -1,45 +1,45 @@
 'use strict';
 /*
- * NPO Threat Actor Mapper v1.2.0
+ * NPO Threat Actor Mapper v1.3.0
  * Standalone, offline. No network access, no storage, no third-party code.
- * Accepts wizard assessment exports (model 4.0 and 4.1) and CTI Architect JSON.
+ * Accepts wizard assessment exports (model 4.0, 4.1, and 4.2) and CTI Architect JSON.
  * Untrusted inputs are size-limited, structurally validated against the producing schema,
- * and copied field-by-field into new objects. The 4.1 threatProfile block is treated as
+ * and copied field-by-field into new objects. The 4.1/4.2 threatProfile block is treated as
  * untrusted derived data: it is validated, cross-checked against responses, and only
  * used where consistent. All rendering uses DOM APIs with text nodes only.
  */
 const Core = (() => {
-  const APP_VERSION = '1.2.0';
-  const RESULT_SCHEMA = 'npo-threat-actor-mapper/results/1.2';
-  const SUPPORTED_MODELS = ['4.0', '4.1'];
-  const TP_SCHEMA = 'npo-riskassessment/threatProfile/4.1';
+  const APP_VERSION = '1.3.0';
+  const RESULT_SCHEMA = 'npo-threat-actor-mapper/results/1.3';
+  const SUPPORTED_MODELS = ['4.0', '4.1', '4.2'];
+  const TP_SCHEMA_PREFIX = 'npo-riskassessment/threatProfile/'; // the schema suffix must equal the assessment model version
   const LIMITS = { assessmentBytes: 5 * 1024 * 1024, galaxyBytes: 80 * 1024 * 1024, maxFiles: 12, maxValues: 60000, maxRelated: 5000, maxMetaItems: 3000, maxStr: 20000, maxDepth: 12,
     wizardDepth: 10, wizardStr: 5000, wizardArray: 500, wizardProps: 10000 };
   const FORBIDDEN = new Set(['__proto__', 'prototype', 'constructor']);
 
   /* ---------- Lists mirrored from the wizard; indexes must match ---------- */
-  const SECTORS = ['Humanitarian', 'Human rights', 'Advocacy', 'Journalism / media', 'Healthcare', 'Education', 'Faith-based', 'Community services', 'Democracy / elections', 'Legal services', 'Research', 'Arts / culture', 'Environmental', 'International development', 'Other'];
+  const SECTORS = ['Humanitarian', 'Human rights', 'Advocacy', 'Journalism / media', 'Healthcare', 'Education', 'Faith-based', 'Community services', 'Democracy / elections', 'Legal services', 'Research', 'Arts / culture', 'Environmental', 'International development', 'Other', 'Higher education', 'Academic medical or clinical', 'Federally funded research (CUI or export-controlled)', 'Athletics, ticketing, and student services'];
   const INCIDENTS = ['Fake email requesting money', 'Stolen account or password', 'Malware', 'Ransomware or extortion', 'Website compromise', 'Website outage or DDoS', 'Impersonation', 'Harassment', 'Doxxing or personal-data exposure', 'Lost or stolen device', 'Vendor security incident', 'Unauthorized access', 'None known', 'Other'];
   const ASSETS = ['Donor names, addresses, giving history', 'Donor payment details or bank info', 'Records about the people we serve', 'Health, immigration, or family details', 'Employee records, payroll, SSNs', 'Grant applications and funder correspondence', 'Board minutes and internal deliberations', 'Our bank accounts and payment ability', 'Our website and public reputation', 'Volunteer contact lists'];
   const UNCOMFORTABLE = ['Account everyone shares', 'Password written in a document or message', 'Someone who left whose access was never removed', 'Same password used at work and at home', 'System only one person can access', 'Something cannot be done if that person is unreachable'];
   const PERSONAL = ['Personal email has a second sign-in step', 'Personal email recovery options are current and controlled', 'Phone carrier account has a PIN or port-out lock', 'Work password is not reused on personal accounts', 'Old personal email addresses are not recovery contacts for important accounts'];
   const TRAVEL = ['Home Wi-Fi and router administrator passwords changed from defaults', 'Devices holding work email lock automatically', 'Organization banking is not performed on a shared or family computer'];
   const CONTEXT_FLAGS = { largePayments: 'Makes large or frequent payments', onlineDonations: 'Accepts online donations', more10: 'More than 10 people with access', mixedEmail: 'Work and personal email mixed', clientRecords: 'Holds client records' };
-  const WIZARD_ACTORS = { opportunist: 'The opportunist', fraudster: 'The payment fraudster', former: 'The person who used to be here', aggrieved: 'The aggrieved party', accident: 'Nobody at all (accident)' };
-  const CONTROL_ANSWERS = ['Yes', 'No', 'Not sure', 'Not applicable'];
+  const WIZARD_ACTORS = { opportunist: 'The opportunist', fraudster: 'The payment fraudster', former: 'The person who used to be here', aggrieved: 'The aggrieved party', accident: 'Nobody at all (accident)', ransomware: 'The ransomware or extortion crew', collector: 'The state-sponsored collector', activist: 'The issue-motivated activist' };
+  const CONTROL_ANSWERS = ['Yes', 'Partial', 'No', 'Not sure', 'Not applicable'];
   const YNU = ['Yes', 'No', 'Not sure'];
-  /* 4.1 enumerations. Values seen in the 4.1 sample are listed; other safe tokens are accepted and reported. */
+  /* Picklist enumerations (aligned with the wizard's lists in 4.2). Other safe tokens are accepted and reported. */
   const MFA_ENUM = ['none', 'sms', 'app', 'key', 'unknown'];
   const NOTICE_ENUM = ['contractual', 'informal', 'none', 'unknown'];
   const ATTENTION_ENUM = { general: 0, possible: 0.5, high: 1 };
   const KNOWN = {
-    provider: ['consumer', 'microsoft365', 'google', 'hosting', 'other', 'unknown'],
+    provider: ['consumer', 'microsoft365', 'google', 'hosting', 'mixed', 'other', 'unknown'],
     mfaType: MFA_ENUM,
-    platform: ['static', 'wordpress', 'othercms', 'builder', 'other', 'unknown'],
-    owner: ['staff', 'volunteer', 'provider', 'vendor', 'nobody', 'unknown'],
-    remote: ['none', 'vpn', 'rdp', 'remotesupport', 'other']
+    platform: ['static', 'wordpress', 'othercms', 'builder', 'none', 'other', 'unknown'],
+    owner: ['staff', 'volunteer', 'contractor', 'provider', 'vendor', 'nobody', 'unknown', 'na'],
+    remote: ['none', 'vpn', 'rdp', 'remoteSupport', 'ssh', 'other', 'unknown']
   };
-  const ISO = { US: 'United States', CA: 'Canada', MX: 'Mexico', GB: 'United Kingdom', IE: 'Ireland', FR: 'France', DE: 'Germany', NL: 'Netherlands', BE: 'Belgium', ES: 'Spain', IT: 'Italy', PT: 'Portugal', CH: 'Switzerland', AT: 'Austria', SE: 'Sweden', NO: 'Norway', DK: 'Denmark', FI: 'Finland', PL: 'Poland', UA: 'Ukraine', RU: 'Russia', TR: 'Turkey', IL: 'Israel', PS: 'Palestine', SA: 'Saudi Arabia', AE: 'United Arab Emirates', IR: 'Iran', IQ: 'Iraq', SY: 'Syria', EG: 'Egypt', NG: 'Nigeria', KE: 'Kenya', ZA: 'South Africa', ET: 'Ethiopia', IN: 'India', PK: 'Pakistan', BD: 'Bangladesh', CN: 'China', HK: 'Hong Kong', TW: 'Taiwan', JP: 'Japan', KR: 'South Korea', KP: 'North Korea', VN: 'Vietnam', TH: 'Thailand', PH: 'Philippines', ID: 'Indonesia', MY: 'Malaysia', SG: 'Singapore', AU: 'Australia', NZ: 'New Zealand', BR: 'Brazil', AR: 'Argentina', CO: 'Colombia', VE: 'Venezuela', CL: 'Chile', PE: 'Peru', GT: 'Guatemala', HN: 'Honduras', SV: 'El Salvador', CU: 'Cuba', HT: 'Haiti' };
+  const ISO = { US: 'United States', CA: 'Canada', MX: 'Mexico', GB: 'United Kingdom', IE: 'Ireland', FR: 'France', DE: 'Germany', NL: 'Netherlands', BE: 'Belgium', ES: 'Spain', IT: 'Italy', PT: 'Portugal', CH: 'Switzerland', AT: 'Austria', SE: 'Sweden', NO: 'Norway', DK: 'Denmark', FI: 'Finland', PL: 'Poland', UA: 'Ukraine', RU: 'Russia', TR: 'Turkey', IL: 'Israel', PS: 'Palestine', SA: 'Saudi Arabia', AE: 'United Arab Emirates', IR: 'Iran', IQ: 'Iraq', SY: 'Syria', EG: 'Egypt', NG: 'Nigeria', KE: 'Kenya', ZA: 'South Africa', ET: 'Ethiopia', IN: 'India', PK: 'Pakistan', BD: 'Bangladesh', CN: 'China', HK: 'Hong Kong', TW: 'Taiwan', JP: 'Japan', KR: 'South Korea', KP: 'North Korea', VN: 'Vietnam', TH: 'Thailand', PH: 'Philippines', ID: 'Indonesia', MY: 'Malaysia', SG: 'Singapore', AU: 'Australia', NZ: 'New Zealand', BR: 'Brazil', AR: 'Argentina', CO: 'Colombia', VE: 'Venezuela', CL: 'Chile', PE: 'Peru', GT: 'Guatemala', HN: 'Honduras', SV: 'El Salvador', CU: 'Cuba', HT: 'Haiti', AF: 'Afghanistan', AL: 'Albania', AM: 'Armenia', AZ: 'Azerbaijan', BY: 'Belarus', BG: 'Bulgaria', CZ: 'Czechia', GE: 'Georgia', GR: 'Greece', HR: 'Croatia', HU: 'Hungary', KZ: 'Kazakhstan', LT: 'Lithuania', LV: 'Latvia', EE: 'Estonia', RO: 'Romania', RS: 'Serbia', SK: 'Slovakia', SI: 'Slovenia', JO: 'Jordan', LB: 'Lebanon', QA: 'Qatar', KW: 'Kuwait', OM: 'Oman', YE: 'Yemen', LY: 'Libya', DZ: 'Algeria', MA: 'Morocco', TN: 'Tunisia', SD: 'Sudan', GH: 'Ghana', TZ: 'Tanzania', UG: 'Uganda', ZW: 'Zimbabwe', LK: 'Sri Lanka', NP: 'Nepal', MM: 'Myanmar', KH: 'Cambodia', LA: 'Laos', MN: 'Mongolia', UZ: 'Uzbekistan', EC: 'Ecuador', BO: 'Bolivia', NI: 'Nicaragua', DO: 'Dominican Republic', CR: 'Costa Rica', PA: 'Panama', UY: 'Uruguay', PY: 'Paraguay', IS: 'Iceland', LU: 'Luxembourg', MT: 'Malta', CY: 'Cyprus' };
   const PATHS = [
     { id: 'P1', n: 'Payment redirected after an email account is taken over', i: 5, l: 4, raise: 'largePayments' }, { id: 'P2', n: 'A password reused from another breach still works here', i: 4, l: 4 },
     { id: 'P3', n: 'A lookalike domain sends a convincing fake invoice', i: 5, l: 3, raise: 'largePayments' }, { id: 'P4', n: 'Donor records exported from an unprotected platform', i: 5, l: 3, raise: 'onlineDonations' },
@@ -69,8 +69,89 @@ const Core = (() => {
     { id: 'C13', q: 'Leadership personal accounts protected', r: { P9: .6, P16: .45 } },
     { id: 'C14', q: 'Leadership details removed from data brokers', r: { P11: .45 } },
     { id: 'C16', q: 'Vendor data-holder and contact list', r: { P15: .4 } },
-    { id: 'C20', q: 'Named board-level owner', r: { P16: .2 } }];
+    { id: 'C20', q: 'Named board-level owner', r: { P16: .2 } },
+    /* Extended tier (wizard 4.2). Path effects mirror the wizard. Files from models before 4.2 do not contain these controls. */
+    { id: 'C21', ext: 1, q: 'Managed endpoint detection, alerts reviewed', r: { P5: .35, P6: .1, P10: .15, P13: .15 } },
+    { id: 'C22', ext: 1, q: 'Macros blocked; unapproved scripts and programs cannot run on servers and admin PCs', r: { P5: .3, P10: .1, P13: .15 } },
+    { id: 'C23', ext: 1, q: 'Mail scanned, outside senders tagged, auto-forwarding blocked', r: { P1: .25, P3: .3, P5: .2, P13: .15 } },
+    { id: 'C24', ext: 1, q: 'Security keys or passkeys for admins; stolen-session sign-ins challenged', r: { P1: .2, P2: .15, P9: .1, P13: .35 } },
+    { id: 'C25', ext: 1, q: 'Risky sign-ins blocked or challenged; guest accounts expire', r: { P1: .15, P2: .25, P7: .25, P13: .2 } },
+    { id: 'C26', ext: 1, q: 'Third-party app consent restricted', r: { P4: .1, P12: .15, P13: .2 } },
+    { id: 'C27', ext: 1, q: 'Protective DNS; server outbound traffic limited', r: { P3: .2, P4: .15, P5: .25 } },
+    { id: 'C28', ext: 1, q: 'Network segmentation; lateral file-share and remote-desktop traffic blocked', r: { P4: .1, P5: .3, P13: .2 } },
+    { id: 'C29', ext: 1, q: 'No local admin for everyday users; unique local admin passwords; admin tiering', r: { P5: .3, P8: .1, P10: .1, P13: .3 } },
+    { id: 'C30', ext: 1, q: 'Written fix window for known-exploited flaws; unsupported software tracked', r: { P4: .15, P5: .3, P6: .35, P13: .1 } },
+    { id: 'C31', ext: 1, q: 'Inventory of devices, software, cloud services, and crown-jewel data', r: { P4: .15, P5: .1, P6: .1, P12: .15, P15: .2 } },
+    { id: 'C32', ext: 1, q: 'Central logs, retention set, alerts reviewed', r: { P1: .2, P2: .15, P5: .15, P7: .15, P13: .25 } },
+    { id: 'C33', ext: 1, q: 'Crown-jewel data stores: access list, encryption, bulk-export alert', r: { P4: .35, P12: .3, P14: .15, P15: .1 } },
+    { id: 'C34', ext: 1, q: 'Vendor access named, protected, and time-limited', r: { P7: .1, P13: .15, P15: .35 } },
+    { id: 'C35', ext: 1, q: 'Incident plan practiced; sessions reset and devices isolated within an hour', r: { P1: .15, P4: .15, P5: .25, P13: .15 } },
+    { id: 'C36', ext: 1, q: 'CUI, export-controlled, or federally restricted data in a protected environment', r: { P4: .25, P12: .2, P13: .15 } },
+    { id: 'C37', ext: 1, q: 'Website behind firewall or CDN; CMS admin protected; plugins inventoried', r: { P6: .45, P13: .05 } }];
   const CONTROL_IDS = new Set(CONTROLS.map((c) => c.id));
+    const EXT_IDS = new Set(CONTROLS.filter((c) => c.ext).map((c) => c.id));
+    /* ---------- 4.2 answer model (mirrors the wizard) ---------- */
+    const COVERAGE_EFF = { lt50: 0.25, '50-89': 0.6, '90-99': 0.9 };
+    const PARTIAL_DEFAULT = 0.5, ASSUMED_FACTOR = 0.75;
+    const ENUMS = {
+      prov: ['own', 'parent', 'vendor', 'none'], evid: ['tested', 'reported', 'assumed'], cov: ['lt50', '50-89', '90-99'], yns: ['Yes', 'No', 'Not sure'],
+      mfaPop: ['none', 'sms', 'app', 'key', 'na', 'unknown'], timely: ['Yes', 'Partial', 'No', 'na', 'unknown'], band4: ['lt50', '50-89', '90-99', '100']
+    };
+    /* Per-control detail fields. Arrays are allowed values; 'int' = whole number 0-10000; 'date' = YYYY-MM-DD; 'text' = accepted but never stored. */
+    const DETAIL_BASE = { providedBy: ENUMS.prov, evidence: ENUMS.evid, coverage: ENUMS.cov, confirmBy: 'text' };
+    const DETAIL = {
+      C1: { workforce: ENUMS.mfaPop, students: ENUMS.mfaPop, affiliates: ENUMS.mfaPop, admins: ENUMS.mfaPop },
+      C4: { spf: ['none', 'softfail', 'hardfail', 'unknown'], dkim: ['none', 'some', 'all', 'unknown'], dmarc: ['missing', 'monitor', 'quarantine', 'reject', 'unknown'], sendDomains: 'int', rejectDomains: 'int' },
+      C5: { scopeVendor: ENUMS.yns, scopeDeposit: ENUMS.yns, scopeWire: ENUMS.yns, approvers: ['one', 'two', 'none', 'unknown'] },
+      C6: { offline: ENUMS.yns, restoreTested: ['q', 'y', 'older', 'never', 'unknown'], scopeSaas: ENUMS.yns, recoveryDays: 'int' },
+      C7: { updates: ENUMS.yns, encryption: ENUMS.yns, personal: ['block', 'app', 'none', 'na', 'unknown'] },
+      C8: { hours: ['same', '24h', 'week', 'longer', 'unknown'], employees: ENUMS.timely, faculty: ENUMS.timely, affiliates: ENUMS.timely, students: ENUMS.timely },
+      C9: { sharedLogins: ENUMS.yns, pwDocs: ENUMS.yns },
+      C10: { adminCount: 'int', separateAdmin: ENUMS.band4, breakGlass: ENUMS.yns },
+      C11: { sites: 'int', sitesManaged: 'int' },
+      C12: { guestSharing: ['off', 'approved', 'anyone', 'unknown'], lastReview: 'date' },
+      C15: { lock: ['5', '15', 'longer', 'none', 'unknown'] },
+      C16: { assessed: ENUMS.band4 },
+      C19: { governedBy: ['org', 'statute', 'both', 'none'], legalHold: ENUMS.yns },
+      C23: { externalTag: ENUMS.yns, forwardBlocked: ENUMS.yns },
+      C27: { dns: ENUMS.yns, egress: ENUMS.yns },
+      C30: { windowDays: 'int' }, C32: { retentionDays: 'int' },
+      C37: { cmsMfa: ENUMS.yns, adminRestricted: ENUMS.yns, wafCdn: ENUMS.yns }
+    };
+    /* Detail answers that change a control's credited effect (multipliers; identical to the wizard). */
+    const DETAIL_FX = {
+      C4: { dmarc: { missing: 0, monitor: 0.4, quarantine: 0.8, reject: 1 } },
+      C6: { offline: { Yes: 1, No: 0.7 }, restoreTested: { q: 1, y: 0.9, older: 0.7, never: 0.5 } },
+      C8: { hours: { same: 1, '24h': 1, week: 0.6, longer: 0.3 } },
+      C15: { lock: { '5': 1, '15': 0.75, longer: 0.4, none: 0 } }
+    };
+    const USER_BANDS = ['lt10', '10-99', '100-999', '1000-9999', '10000+'], CARD_UNIT_BANDS = ['none', '1', '2-10', '11+'], VOL_BANDS = ['none', 'lt100k', '100k-1m', '1m-10m', '10m-100m', '100m+'];
+    const CONTEXT_BANDS = { userBand: USER_BANDS, cardUnits: CARD_UNIT_BANDS, cardVolume: VOL_BANDS, paymentVolume: VOL_BANDS };
+    const REMOTE_DETAIL_METHODS = ['vpn', 'rdp', 'remoteSupport', 'ssh'];
+    const CAPABILITIES = ['Change account settings', 'Reset passwords', 'Install updates', 'Update firewall or network equipment', 'Check logs', 'Run technical queries', 'Modify website', 'Contact vendor or provider', 'Isolate a device', 'No direct technical action'];
+    /* Picklist behind threat.leastPreparedType, mostLikelyType, and mostDamagingType. b = behavior groups; f = extra focus areas (behavior focus areas are added automatically). */
+    const NARRATIVE = {
+      payment_fraud: { label: 'Payment fraud or fake invoice', b: ['financial'], f: [] }, account_takeover: { label: 'Someone takes over an account', b: ['credential'], f: [] },
+      ransomware: { label: 'Ransomware or extortion', b: ['ransomware'], f: [] }, data_loss: { label: 'Losing data', b: [], f: ['BACKUP', 'DATA'] },
+      outage: { label: 'Systems or website go down', b: [], f: ['AVAILABILITY', 'BACKUP'] }, website: { label: 'Website hacked or defaced', b: ['web', 'hacktivism'], f: [] },
+      targeted: { label: 'A targeted attack aimed at us', b: ['espionage', 'harassment'], f: [] }, insider: { label: 'A current or former insider', b: [], f: ['ACCESS'] },
+      harassment: { label: 'Harassment or doxxing', b: ['harassment'], f: [] }, vendor: { label: 'A vendor or provider problem', b: ['supplychain'], f: [] },
+      accident: { label: 'An accident or mistake', b: [], f: ['DATA', 'DEVICE'] }, other: { label: 'Something else', b: [], f: [] }
+    };
+    const OUTAGE_LOW_DAYS = 3; // at or below this many days of tolerable downtime, backup and response findings are added
+    /* D3FEND techniques named by each wizard control, and the D3FEND tactic for each technique (tactic assignment is UNVERIFIED; see README). */
+    const CONTROL_D3 = {"C1": ["Multi-factor Authentication"], "C3": ["Strong Password Policy"], "C6": ["Restore File", "Restore Database"], "C5": [], "C18": [], "C2": ["Multi-factor Authentication"], "C4": [], "C7": ["Software Update", "Disk Encryption"], "C8": ["Credential Revoking", "Account Locking"], "C9": ["User Account Permissions", "Credential Rotation"], "C15": [], "C10": ["User Account Permissions"], "C11": ["Software Update", "Application Configuration Hardening"], "C12": ["User Account Permissions"], "C17": [], "C19": [], "C13": ["Multi-factor Authentication"], "C14": [], "C16": ["Asset Inventory"], "C20": [], "C21": ["Process Analysis"], "C22": ["Executable Allowlisting", "Application Configuration Hardening"], "C23": ["Email Filtering", "Sender Reputation Analysis", "URL Reputation Analysis"], "C24": ["Multi-factor Authentication"], "C25": ["User Geolocation Logon Pattern Analysis", "Authentication Event Thresholding", "Account Locking"], "C26": ["User Account Permissions", "Application Configuration Hardening"], "C27": ["Outbound Traffic Filtering", "DNS Denylisting"], "C28": ["Network Isolation", "Broadcast Domain Isolation"], "C29": ["User Account Permissions", "Credential Rotation"], "C30": ["Software Update", "Asset Vulnerability Enumeration"], "C31": ["Asset Inventory"], "C32": ["User Behavior Analysis", "Authentication Event Thresholding"], "C33": ["User Account Permissions", "File Encryption"], "C34": ["Multi-factor Authentication", "User Account Permissions"], "C35": ["Session Termination", "Credential Revoking", "Restore File"], "C36": ["Network Isolation", "File Encryption"], "C37": ["Inbound Traffic Filtering", "Multi-factor Authentication", "Application Configuration Hardening"]};
+    const D3_TACTIC = {
+      'Asset Inventory': 'Model', 'Asset Vulnerability Enumeration': 'Model',
+      'Multi-factor Authentication': 'Harden', 'Strong Password Policy': 'Harden', 'Credential Rotation': 'Harden', 'Software Update': 'Harden', 'Disk Encryption': 'Harden', 'User Account Permissions': 'Harden', 'Application Configuration Hardening': 'Harden', 'Executable Allowlisting': 'Harden', 'File Encryption': 'Harden',
+      'Process Analysis': 'Detect', 'User Behavior Analysis': 'Detect', 'Authentication Event Thresholding': 'Detect', 'Sender Reputation Analysis': 'Detect', 'URL Reputation Analysis': 'Detect', 'User Geolocation Logon Pattern Analysis': 'Detect',
+      'Inbound Traffic Filtering': 'Isolate', 'Outbound Traffic Filtering': 'Isolate', 'Email Filtering': 'Isolate', 'DNS Denylisting': 'Isolate', 'Network Isolation': 'Isolate', 'Broadcast Domain Isolation': 'Isolate',
+      'Credential Revoking': 'Evict', 'Account Locking': 'Evict', 'Session Termination': 'Evict',
+      'Restore File': 'Restore', 'Restore Database': 'Restore'
+    };
+    const D3_TACTICS = ['Model', 'Harden', 'Detect', 'Isolate', 'Deceive', 'Evict', 'Restore'];
+    const POSTURE_STATUS = ['in-place', 'partial', 'gap', 'unknown', 'na'];
+    const D3_RANK = { gap: 3, unknown: 2, partial: 1, 'in-place': 0 };
 
   /* ---------- Matching vocabularies ---------- */
   const NPO_TERMS = ['ngo', 'non-governmental', 'nongovernmental', 'non-profit', 'nonprofit', 'not-for-profit', 'charit', 'civil society', 'civil-society', 'international organization', 'international organisation', 'think tank', 'think-tank'];
@@ -89,7 +170,11 @@ const Core = (() => {
     'Arts / culture': ['entertainment', 'cultural', 'museum'],
     'Environmental': ['environment', 'climate'],
     'International development': ['international organization', 'international organisation', 'united nations', 'intergovernmental'],
-    'Other': []
+    'Other': [],
+    'Higher education': ['education', 'universit', 'academi', 'college', 'school', 'student'],
+    'Academic medical or clinical': ['health', 'hospital', 'medical', 'pharma', 'clinic', 'biomedical'],
+    'Federally funded research (CUI or export-controlled)': ['research', 'scientific', 'defense industrial', 'defence industrial', 'defense contractor', 'aerospace', 'universit'],
+    'Athletics, ticketing, and student services': ['sport', 'athletic', 'ticket', 'entertainment', 'student']
   };
   const DESC_EXCLUDED = new Set(['media', 'news', 'press', 'health', 'legal', 'research', 'relief', 'school', 'student', 'politic', 'faith', 'temple', 'lobby', 'environment', 'climate', 'minorit', 'education', 'academi', 'municipal', 'universities']);
   const BEHAVIORS = {
@@ -111,7 +196,7 @@ const Core = (() => {
   };
   const INCIDENT_FOCUS = { 'Fake email requesting money': ['PAYMENT', 'FILTER'], 'Stolen account or password': ['IDENTITY', 'LOGGING'], 'Malware': ['DEVICE', 'PATCH'], 'Ransomware or extortion': ['BACKUP', 'RESPONSE'], 'Website compromise': ['WEB'], 'Website outage or DDoS': ['AVAILABILITY'], 'Impersonation': ['PAYMENT', 'EXPOSURE'], 'Harassment': ['EXPOSURE'], 'Doxxing or personal-data exposure': ['EXPOSURE', 'DATA'], 'Lost or stolen device': ['DEVICE'], 'Vendor security incident': ['VENDOR'], 'Unauthorized access': ['ACCESS', 'LOGGING'] };
   const PATH_BEHAVIORS = { P1: ['financial', 'credential'], P2: ['credential'], P3: ['financial', 'credential'], P4: ['credential'], P5: ['ransomware', 'destructive'], P6: ['web', 'financial'], P9: ['credential'], P11: ['financial'], P13: ['credential'], P15: ['supplychain'], P16: ['financial', 'credential'] };
-  const WIZARD_ACTOR_BEHAVIORS = { opportunist: ['ransomware', 'financial', 'credential'], fraudster: ['financial'], aggrieved: ['hacktivism', 'harassment'] };
+  const WIZARD_ACTOR_BEHAVIORS = { opportunist: ['ransomware', 'financial', 'credential'], fraudster: ['financial'], aggrieved: ['hacktivism', 'harassment'], ransomware: ['ransomware', 'financial'], collector: ['espionage', 'credential'], activist: ['hacktivism', 'harassment'] };
   const ASSET_MAP = [
     { b: ['financial', 'credential'], f: ['DATA', 'IDENTITY'] }, { b: ['financial'], f: ['DATA', 'PAYMENT'] }, { b: ['harassment', 'espionage'], f: ['DATA', 'EXPOSURE'] },
     { b: ['harassment', 'espionage'], f: ['DATA', 'EXPOSURE'] }, { b: ['financial', 'ransomware'], f: ['DATA'] }, { b: ['espionage'], f: ['DATA'] },
@@ -139,38 +224,39 @@ const Core = (() => {
 
   /* ---------- Defensive focus catalog ---------- */
   const FOCUS = {
-    IDENTITY: { title: 'Identity protection and MFA', d3fend: ['Harden'], d3t: ['Multi-factor Authentication', 'Strong Password Policy', 'Credential Rotation'], cis: ['5.2 Use unique passwords', '6.3 Require MFA for externally-exposed applications', '6.4 Require MFA for remote network access', '6.5 Require MFA for administrative access'], csf: ['PR.AA'], controls: ['C1', 'C2', 'C3', 'C13'], tasks: ['Enforce MFA on email, donor, finance, website, and admin accounts with no exceptions; prefer app or security-key methods over SMS.', 'Roll out a password manager and delete password documents.', 'Disable legacy sign-in protocols and reset passwords known or suspected to be reused or exposed.'] },
-    ACCESS: { title: 'Account lifecycle and least privilege', d3fend: ['Harden', 'Evict'], d3t: ['User Account Permissions', 'Credential Revoking', 'Account Locking'], cis: ['5.1 Account inventory', '5.3 Disable dormant accounts', '5.4 Restrict admin privileges to dedicated admin accounts', '6.1 Access granting process', '6.2 Access revoking process'], csf: ['PR.AA'], controls: ['C8', 'C9', 'C10'], tasks: ['Run a written offboarding checklist within 24 hours of departure.', 'Review all accounts quarterly and disable dormant ones.', 'Eliminate shared accounts; where one person holds all access, document a sealed break-glass procedure for a second trusted person.'] },
-    FILTER: { title: 'Email authenticity, phishing, and web filtering', d3fend: ['Detect', 'Isolate'], d3t: ['Sender Reputation Analysis', 'URL Analysis', 'DNS Denylisting'], cis: ['9.1 Use supported browsers and email clients', '9.2 Use DNS filtering services', '14.2 Train to recognize social engineering', '9.5 Implement DMARC (IG2)'], csf: ['PR.AT', 'DE.CM'], controls: ['C4', 'C17'], tasks: ['Publish SPF and DKIM; move DMARC toward reject after monitoring.', 'Enable the mail provider’s phishing and impersonation protection.', 'Use a protective DNS service on office and remote devices.'] },
+    IDENTITY: { title: 'Identity protection and MFA', d3fend: ['Harden'], d3t: ['Multi-factor Authentication', 'Strong Password Policy', 'Credential Rotation'], cis: ['5.2 Use unique passwords', '6.3 Require MFA for externally-exposed applications', '6.4 Require MFA for remote network access', '6.5 Require MFA for administrative access'], csf: ['PR.AA'], controls: ['C1', 'C2', 'C3', 'C13', 'C24', 'C25', 'C26'], tasks: ['Enforce MFA on email, donor, finance, website, and admin accounts with no exceptions; prefer app or security-key methods over SMS.', 'Roll out a password manager and delete password documents.', 'Disable legacy sign-in protocols and reset passwords known or suspected to be reused or exposed.'] },
+    ACCESS: { title: 'Account lifecycle and least privilege', d3fend: ['Harden', 'Evict'], d3t: ['User Account Permissions', 'Credential Revoking', 'Account Locking'], cis: ['5.1 Account inventory', '5.3 Disable dormant accounts', '5.4 Restrict admin privileges to dedicated admin accounts', '6.1 Access granting process', '6.2 Access revoking process'], csf: ['PR.AA'], controls: ['C8', 'C9', 'C10', 'C29'], tasks: ['Run a written offboarding checklist within 24 hours of departure.', 'Review all accounts quarterly and disable dormant ones.', 'Eliminate shared accounts; where one person holds all access, document a sealed break-glass procedure for a second trusted person.'] },
+    FILTER: { title: 'Email authenticity, phishing, and web filtering', d3fend: ['Detect', 'Isolate'], d3t: ['Email Filtering', 'Sender Reputation Analysis', 'URL Reputation Analysis', 'DNS Denylisting'], cis: ['9.1 Use supported browsers and email clients', '9.2 Use DNS filtering services', '14.2 Train to recognize social engineering', '9.5 Implement DMARC (IG2)'], csf: ['PR.AT', 'DE.CM'], controls: ['C4', 'C17', 'C23'], tasks: ['Publish SPF and DKIM; move DMARC toward reject after monitoring.', 'Enable the mail provider’s phishing and impersonation protection.', 'Use a protective DNS service on office and remote devices.'] },
     PAYMENT: { title: 'Payment and impersonation verification', d3fend: [], d3t: [], process: 'Business-process control; outside D3FEND technical scope.', cis: ['14.2 Train to recognize social engineering', '14.6 Train to recognize and report incidents'], csf: ['GV.RM', 'PR.AT'], controls: ['C5', 'C17', 'C20'], tasks: ['Adopt a written call-back rule using a number already on file for any payment or bank-detail change.', 'Require two-person approval above a set threshold.', 'Brief finance staff, leadership, and board on current fraud scripts.'] },
-    PATCH: { title: 'Asset inventory and software updates', d3fend: ['Model', 'Harden'], d3t: ['Asset Inventory', 'Software Update'], cis: ['1.1 Enterprise asset inventory', '2.1 Software inventory', '2.2 Ensure software is supported', '7.3 Automated OS patching', '7.4 Automated application patching'], csf: ['ID.AM', 'PR.PS'], controls: ['C7', 'C11'], tasks: ['Keep a simple list of devices, software, self-hosted servers, and cloud services.', 'Turn on automatic updates; retire unsupported software; name an owner for each internet-facing server and VPN.', 'Prioritize updates listed in the CISA Known Exploited Vulnerabilities catalog.'] },
-    WEB: { title: 'Website and public-facing services', d3fend: ['Harden', 'Isolate'], d3t: ['Application Configuration Hardening', 'Multi-factor Authentication', 'Inbound Traffic Filtering'], cis: ['7.4 Automated application patching', '2.2 Ensure software is supported', '4.1 Secure configuration process', '6.3 Require MFA for externally-exposed applications'], csf: ['PR.PS', 'PR.IR'], controls: ['C11', 'C10'], tasks: ['Enable MFA on hosting, CMS, and registrar logins.', 'Remove unused plugins, themes, and admin accounts; keep a named update owner.', 'Use the hosting provider’s web application firewall where available.'] },
+    PATCH: { title: 'Asset inventory and software updates', d3fend: ['Model', 'Harden'], d3t: ['Asset Inventory', 'Asset Vulnerability Enumeration', 'Software Update'], cis: ['1.1 Enterprise asset inventory', '2.1 Software inventory', '2.2 Ensure software is supported', '7.3 Automated OS patching', '7.4 Automated application patching'], csf: ['ID.AM', 'PR.PS'], controls: ['C7', 'C11', 'C30', 'C31'], tasks: ['Keep a simple list of devices, software, self-hosted servers, and cloud services.', 'Turn on automatic updates; retire unsupported software; name an owner for each internet-facing server and VPN.', 'Prioritize updates listed in the CISA Known Exploited Vulnerabilities catalog.'] },
+    WEB: { title: 'Website and public-facing services', d3fend: ['Harden', 'Isolate'], d3t: ['Application Configuration Hardening', 'Multi-factor Authentication', 'Inbound Traffic Filtering'], cis: ['7.4 Automated application patching', '2.2 Ensure software is supported', '4.1 Secure configuration process', '6.3 Require MFA for externally-exposed applications'], csf: ['PR.PS', 'PR.IR'], controls: ['C11', 'C10', 'C37'], tasks: ['Enable MFA on hosting, CMS, and registrar logins.', 'Remove unused plugins, themes, and admin accounts; keep a named update owner.', 'Use the hosting provider’s web application firewall where available.'] },
     BACKUP: { title: 'Backup and recovery', d3fend: ['Restore'], d3t: ['Restore File', 'Restore Database', 'Restore Configuration'], cis: ['11.1 Data recovery process', '11.2 Automated backups', '11.3 Protect recovery data', '11.4 Isolated instance of recovery data'], csf: ['RC.RP', 'PR.DS'], controls: ['C6'], tasks: ['Keep one backup copy offline or immutable.', 'Restore a real file each quarter and record the result.', 'Include cloud data (email, file storage, website, donor CRM) in backup scope.'] },
-    DEVICE: { title: 'Endpoint protection and device security', d3fend: ['Harden', 'Detect'], d3t: ['Disk Encryption', 'Software Update', 'File Analysis'], cis: ['3.6 Encrypt data on end-user devices', '4.1 Secure configuration process', '4.3 Automatic session locking', '10.1 Deploy anti-malware', '10.2 Automatic anti-malware updates'], csf: ['PR.PS', 'DE.CM'], controls: ['C7', 'C15'], tasks: ['Enable device encryption and five-minute screen lock.', 'Keep built-in anti-malware enabled and updated.', 'Do organization banking and admin work only on a dedicated, non-shared device.'] },
-    DATA: { title: 'Data exposure, sharing, and retention', d3fend: ['Model', 'Harden'], d3t: ['Asset Inventory', 'User Account Permissions', 'File Encryption'], cis: ['3.1 Data management process', '3.2 Data inventory', '3.3 Data access control lists', '3.5 Securely dispose of data'], csf: ['ID.AM', 'PR.DS'], controls: ['C12', 'C19', 'C2'], tasks: ['Review “anyone with the link” sharing and restrict defaults.', 'Document where crown-jewel data lives and who can reach it.', 'Delete records past their retention period.'] },
-    VENDOR: { title: 'Vendor and service-provider risk', d3fend: ['Model'], d3t: ['Asset Inventory'], cis: ['15.1 Service provider inventory'], csf: ['GV.SC'], controls: ['C16'], tasks: ['List vendors holding data, their contact, and breach-notice terms.', 'Require MFA and least-privilege for vendor and MSP access; enable registrar lock and auto-renew.', 'Ask critical vendors how and when they notify customers of incidents.'] },
-    RESPONSE: { title: 'Incident response readiness', d3fend: ['Evict', 'Restore'], d3t: ['Credential Revoking', 'Session Termination', 'Restore Access'], cis: ['17.1 Designate incident-handling personnel', '17.2 Maintain incident contact information', '17.3 Enterprise process for reporting incidents'], csf: ['RS.MA', 'RS.CO', 'GV.RR'], controls: ['C18', 'C20'], tasks: ['Print a first-hour card: bank, IT, insurer, board chair, reporting contacts.', 'Practice one tabletop scenario a year (payment fraud or ransomware).', 'Know how to revoke sessions and reset accounts in your email platform.'] },
+    DEVICE: { title: 'Endpoint protection and device security', d3fend: ['Harden', 'Detect'], d3t: ['Disk Encryption', 'Software Update', 'Process Analysis', 'Executable Allowlisting'], cis: ['3.6 Encrypt data on end-user devices', '4.1 Secure configuration process', '4.3 Automatic session locking', '10.1 Deploy anti-malware', '10.2 Automatic anti-malware updates'], csf: ['PR.PS', 'DE.CM'], controls: ['C7', 'C15', 'C21', 'C22'], tasks: ['Enable device encryption and five-minute screen lock.', 'Keep built-in anti-malware enabled and updated.', 'Do organization banking and admin work only on a dedicated, non-shared device.'] },
+    DATA: { title: 'Data exposure, sharing, and retention', d3fend: ['Model', 'Harden'], d3t: ['Asset Inventory', 'User Account Permissions', 'File Encryption'], cis: ['3.1 Data management process', '3.2 Data inventory', '3.3 Data access control lists', '3.5 Securely dispose of data'], csf: ['ID.AM', 'PR.DS'], controls: ['C12', 'C19', 'C2', 'C33', 'C36'], tasks: ['Review “anyone with the link” sharing and restrict defaults.', 'Document where crown-jewel data lives and who can reach it.', 'Delete records past their retention period.'] },
+    VENDOR: { title: 'Vendor and service-provider risk', d3fend: ['Model'], d3t: ['Asset Inventory'], cis: ['15.1 Service provider inventory'], csf: ['GV.SC'], controls: ['C16', 'C34'], tasks: ['List vendors holding data, their contact, and breach-notice terms.', 'Require MFA and least-privilege for vendor and MSP access; enable registrar lock and auto-renew.', 'Ask critical vendors how and when they notify customers of incidents.'] },
+    RESPONSE: { title: 'Incident response readiness', d3fend: ['Evict', 'Restore'], d3t: ['Credential Revoking', 'Session Termination', 'Restore Access'], cis: ['17.1 Designate incident-handling personnel', '17.2 Maintain incident contact information', '17.3 Enterprise process for reporting incidents'], csf: ['RS.MA', 'RS.CO', 'GV.RR'], controls: ['C18', 'C20', 'C35'], tasks: ['Print a first-hour card: bank, IT, insurer, board chair, reporting contacts.', 'Practice one tabletop scenario a year (payment fraud or ransomware).', 'Know how to revoke sessions and reset accounts in your email platform.'] },
     EXPOSURE: { title: 'Public-information and personal exposure reduction', d3fend: [], d3t: [], process: 'OSINT reduction; outside D3FEND technical scope.', cis: ['14.1 Security awareness program', '14.2 Train to recognize social engineering'], csf: ['PR.AT', 'GV.RM'], controls: ['C14', 'C13'], tasks: ['Review staff pages, Form 990, and social posts for details useful to impostors.', 'Remove leadership home details from data-broker sites and re-check in 60 days.', 'Secure leadership personal email and phone carrier accounts (port-out PIN).'] },
-    LOGGING: { title: 'Log collection and alert review', d3fend: ['Detect'], d3t: ['User Behavior Analysis', 'Authentication Event Thresholding'], cis: ['8.1 Audit log management process', '8.2 Collect audit logs', '8.3 Ensure adequate audit log storage'], csf: ['DE.CM', 'DE.AE'], controls: [], tasks: ['Confirm sign-in and mailbox audit logs are on in your email platform.', 'Turn on alerts for impossible travel, new forwarding rules, and admin changes.', 'Agree who reviews alerts (staff or IT provider) and how quickly.'] },
-    AVAILABILITY: { title: 'Availability and DDoS resilience', d3fend: ['Isolate'], d3t: ['Inbound Traffic Filtering'], cis: ['12.1 Ensure network infrastructure is up-to-date'], csf: ['PR.IR', 'RC.RP'], controls: ['C11'], tasks: ['Use hosting or a CDN service that includes DDoS protection.', 'Keep an offline way to reach members and clients if the website is down.', 'Note provider support contacts on the first-hour card.'] }
+    LOGGING: { title: 'Log collection and alert review', d3fend: ['Detect'], d3t: ['User Behavior Analysis', 'Authentication Event Thresholding', 'User Geolocation Logon Pattern Analysis'], cis: ['8.1 Audit log management process', '8.2 Collect audit logs', '8.3 Ensure adequate audit log storage'], csf: ['DE.CM', 'DE.AE'], controls: ['C32'], tasks: ['Confirm sign-in and mailbox audit logs are on in your email platform.', 'Turn on alerts for impossible travel, new forwarding rules, and admin changes.', 'Agree who reviews alerts (staff or IT provider) and how quickly.'] },
+    NETWORK: { title: 'Network segmentation and outbound filtering', d3fend: ['Isolate'], d3t: ['Outbound Traffic Filtering', 'DNS Denylisting', 'Network Isolation', 'Broadcast Domain Isolation'], cis: ['4.4 Implement and manage a firewall on servers', '4.5 Implement and manage a firewall on end-user devices', '9.2 Use DNS filtering services', '12.2 Establish and maintain a secure network architecture (IG2)'], csf: ['PR.IR', 'DE.CM'], controls: ['C27', 'C28'], tasks: ['Put servers, administrator workstations, and guest devices on separate network segments from everyday users.', 'Block file-share and remote-desktop traffic between ordinary user computers.', 'Limit what servers can reach on the internet to an approved list; use protective DNS everywhere.'] },
+    AVAILABILITY: { title: 'Availability and DDoS resilience', d3fend: ['Isolate'], d3t: ['Inbound Traffic Filtering'], cis: ['12.1 Ensure network infrastructure is up-to-date'], csf: ['PR.IR', 'RC.RP'], controls: ['C11', 'C37'], tasks: ['Use hosting or a CDN service that includes DDoS protection.', 'Keep an offline way to reach members and clients if the website is down.', 'Note provider support contacts on the first-hour card.'] }
   };
   const BEHAVIOR_FOCUS = { financial: ['PAYMENT', 'FILTER', 'IDENTITY'], ransomware: ['BACKUP', 'PATCH', 'DEVICE', 'RESPONSE'], credential: ['IDENTITY', 'FILTER', 'LOGGING'], espionage: ['IDENTITY', 'FILTER', 'LOGGING', 'EXPOSURE'], hacktivism: ['WEB', 'AVAILABILITY', 'EXPOSURE'], web: ['WEB', 'PATCH'], harassment: ['EXPOSURE', 'IDENTITY'], supplychain: ['VENDOR', 'ACCESS'], destructive: ['BACKUP', 'RESPONSE'] };
   const PATH_FOCUS = { P1: ['PAYMENT', 'IDENTITY', 'FILTER'], P2: ['IDENTITY'], P3: ['FILTER', 'PAYMENT'], P4: ['IDENTITY', 'DATA'], P5: ['BACKUP', 'PATCH', 'DEVICE'], P6: ['WEB', 'PATCH'], P7: ['ACCESS'], P8: ['IDENTITY', 'ACCESS'], P9: ['IDENTITY', 'EXPOSURE'], P10: ['DEVICE'], P11: ['EXPOSURE', 'PAYMENT'], P12: ['DATA'], P13: ['ACCESS', 'IDENTITY'], P14: ['DEVICE'], P15: ['VENDOR'], P16: ['PAYMENT', 'IDENTITY'] };
   const TECHNIQUE_FOCUS = {
     T1566: ['FILTER'], T1598: ['FILTER', 'EXPOSURE'], T1078: ['IDENTITY', 'ACCESS', 'LOGGING'], T1110: ['IDENTITY', 'LOGGING'], T1111: ['IDENTITY'], T1133: ['IDENTITY', 'PATCH'], T1190: ['PATCH', 'WEB'],
     T1189: ['PATCH', 'FILTER'], T1195: ['VENDOR', 'PATCH'], T1199: ['VENDOR', 'ACCESS'], T1204: ['DEVICE', 'FILTER'], T1059: ['DEVICE'], T1203: ['PATCH'], T1068: ['PATCH'], T1098: ['ACCESS', 'LOGGING'],
-    T1136: ['ACCESS', 'LOGGING'], T1114: ['IDENTITY', 'LOGGING'], T1530: ['DATA', 'IDENTITY'], T1213: ['DATA'], T1567: ['DATA', 'LOGGING'], T1048: ['DATA', 'LOGGING'], T1041: ['DATA', 'LOGGING'],
+    T1136: ['ACCESS', 'LOGGING'], T1114: ['IDENTITY', 'LOGGING'], T1530: ['DATA', 'IDENTITY'], T1213: ['DATA'], T1567: ['DATA', 'LOGGING', 'NETWORK'], T1048: ['DATA', 'LOGGING', 'NETWORK'], T1041: ['DATA', 'LOGGING', 'NETWORK'],
     T1486: ['BACKUP', 'RESPONSE'], T1490: ['BACKUP', 'RESPONSE'], T1485: ['BACKUP', 'RESPONSE'], T1561: ['BACKUP', 'RESPONSE'], T1491: ['WEB', 'BACKUP'], T1498: ['AVAILABILITY'], T1499: ['AVAILABILITY'],
     T1583: ['FILTER', 'EXPOSURE'], T1584: ['FILTER'], T1585: ['EXPOSURE', 'FILTER'], T1586: ['FILTER', 'IDENTITY'], T1589: ['EXPOSURE'], T1591: ['EXPOSURE'], T1593: ['EXPOSURE'], T1594: ['EXPOSURE'],
-    T1656: ['PAYMENT'], T1534: ['FILTER', 'PAYMENT'], T1555: ['IDENTITY', 'DEVICE'], T1003: ['IDENTITY', 'DEVICE'], T1552: ['IDENTITY', 'ACCESS'], T1021: ['ACCESS'], T1219: ['DEVICE', 'LOGGING'],
-    T1105: ['FILTER'], T1071: ['FILTER', 'LOGGING'], T1090: ['LOGGING'], T1572: ['LOGGING'], T1547: ['DEVICE', 'LOGGING'], T1053: ['DEVICE', 'LOGGING'], T1027: ['DEVICE'], T1562: ['LOGGING']
+    T1656: ['PAYMENT'], T1534: ['FILTER', 'PAYMENT'], T1555: ['IDENTITY', 'DEVICE'], T1003: ['IDENTITY', 'DEVICE'], T1552: ['IDENTITY', 'ACCESS'], T1021: ['ACCESS', 'NETWORK'], T1219: ['DEVICE', 'LOGGING'], T1570: ['NETWORK', 'ACCESS'], T1528: ['IDENTITY', 'ACCESS'], T1539: ['IDENTITY'], T1074: ['DATA'], T1560: ['DATA', 'NETWORK'], T1070: ['LOGGING'], T1134: ['ACCESS'], T1505: ['WEB', 'PATCH'],
+    T1105: ['FILTER', 'NETWORK'], T1071: ['FILTER', 'LOGGING', 'NETWORK'], T1090: ['LOGGING'], T1572: ['LOGGING'], T1547: ['DEVICE', 'LOGGING'], T1053: ['DEVICE', 'LOGGING'], T1027: ['DEVICE'], T1562: ['LOGGING']
   };
   const TACTIC_FOCUS = { reconnaissance: ['EXPOSURE'], 'resource-development': ['FILTER'], 'initial-access': ['FILTER', 'PATCH'], execution: ['DEVICE'], persistence: ['LOGGING', 'ACCESS'], 'privilege-escalation': ['ACCESS', 'PATCH'], 'defense-evasion': ['DEVICE', 'LOGGING'], 'credential-access': ['IDENTITY'], discovery: ['LOGGING'], 'lateral-movement': ['ACCESS'], collection: ['DATA'], 'command-and-control': ['FILTER'], exfiltration: ['DATA'], impact: ['BACKUP', 'RESPONSE'] };
-  const EXPOSURE_STATUS = { gap: 1, exposed: 0.75, unknown: 0.5 };
+  const EXPOSURE_STATUS = { gap: 1, observed: 1, exposed: 0.75, partial: 0.6, unknown: 0.5 }; // partial: a control source uses 1 minus its effectiveness instead (see parseThreatProfile)
 
   const DATASETS = [
     { file: 'threat-actor.json', need: 'Required', use: 'Threat actor names, synonyms, targeted sectors and countries, incident types, suspected sponsors.' },
-    { file: 'mitre-intrusion-set.json', need: 'Recommended', use: 'Links actors to ATT&CK techniques (load with the next file). Required for matching against techniques exposed in a 4.1 assessment.' },
+    { file: 'mitre-intrusion-set.json', need: 'Recommended', use: 'Links actors to ATT&CK techniques (load with the next file). Required for matching against techniques exposed in a 4.1 or 4.2 assessment.' },
     { file: 'mitre-attack-pattern.json', need: 'Recommended', use: 'ATT&CK technique IDs, names, and tactics for technique-driven defense mapping.' },
     { file: 'microsoft-activity-group.json', need: 'Optional', use: 'Additional actor names and descriptions (merged where MISP links them).' }
   ];
@@ -217,19 +303,62 @@ const Core = (() => {
 
   /* ---------- Assessment parsing ---------- */
   function getPath(root, path) { return path.split('.').reduce((o, k) => (own(o, k) ? o[k] : undefined), root); }
+  /* Context flag in effect: the wizard's own flag, or switched on by a band answer (same rules as the wizard). */
+  function ctxOn(resp, name) {
+    if (getPath(resp, 'context.' + name) === true) return true;
+    const ub = getPath(resp, 'context.userBand'), cv = getPath(resp, 'context.cardVolume'), pv = getPath(resp, 'context.paymentVolume'), cu = getPath(resp, 'context.cardUnits');
+    if (name === 'onlineDonations') return (!!cv && cv !== 'none') || (!!cu && cu !== 'none');
+    if (name === 'largePayments') return ['100k-1m', '1m-10m', '10m-100m', '100m+'].includes(pv);
+    if (name === 'more10') return !!ub && ub !== 'lt10';
+    return false;
+  }
+  /* Share (0-1) of a control's modeled effect that is credited: Yes = 1; Partial = coverage band (default 0.5); assumed evidence x0.75; detail multipliers. */
+  function ctlEff(id, answer, detail) {
+    if (answer !== 'Yes' && answer !== 'Partial') return 0;
+    const d = isObj(detail) ? detail : {};
+    let e = answer === 'Yes' ? 1 : (own(COVERAGE_EFF, d.coverage) ? COVERAGE_EFF[d.coverage] : PARTIAL_DEFAULT);
+    if (d.evidence === 'assumed') e *= ASSUMED_FACTOR;
+    const fx = own(DETAIL_FX, id) ? DETAIL_FX[id] : {};
+    for (const f of Object.keys(fx)) if (typeof d[f] === 'string' && own(fx[f], d[f])) e *= fx[f][d[f]];
+    return Math.round(e * 1000) / 1000;
+  }
+  /* Control status as the wizard defines it: in-place, partial, gap, unknown, or na. A blank extended control is unknown; a blank core control is a gap. */
+  function ctlStatus(id, answer, eff) {
+    if (answer === 'Not applicable') return 'na';
+    if (answer === 'Not sure' || (!answer && EXT_IDS.has(id))) return 'unknown';
+    if (answer === 'Yes' || answer === 'Partial') return eff >= 0.999 ? 'in-place' : 'partial';
+    return 'gap';
+  }
   function computePaths(resp) {
     return PATHS.map((p) => {
       let impact = p.i, like = p.l;
-      if (p.raise && getPath(resp, 'context.' + p.raise) === true) { impact = Math.min(5, impact + 1); like = Math.min(5, like + 1); }
+      if (p.raise && ctxOn(resp, p.raise)) { impact = Math.min(5, impact + 1); like = Math.min(5, like + 1); }
       const inherent = impact * like; let rem = 1;
-      CONTROLS.forEach((c) => { if (getPath(resp, 'controls.' + c.id) === 'Yes' && c.r[p.id]) rem *= 1 - c.r[p.id]; });
+      CONTROLS.forEach((c) => { const e = ctlEff(c.id, getPath(resp, 'controls.' + c.id), getPath(resp, 'controlDetail.' + c.id)); if (e > 0 && c.r[p.id]) rem *= 1 - c.r[p.id] * e; });
       const residual = Math.max(inherent * 0.08, inherent * rem), ratio = residual / inherent;
       return { id: p.id, name: p.n, inherent, residual: round1(residual), ratio, status: ratio <= 0.25 ? 'Closed' : ratio < 0.75 ? 'Reduced' : 'Open' };
     });
   }
+  function computeD3(p) {
+    const m = new Map();
+    CONTROLS.forEach((c) => {
+      const st = p.controlStatus[c.id]; if (!st || st === 'na') return;
+      (CONTROL_D3[c.id] || []).forEach((t) => {
+        if (!m.has(t)) m.set(t, { technique: t, tactic: D3_TACTIC[t] || 'Unmapped', status: 'in-place', controls: [], counts: { inPlace: 0, partial: 0, gap: 0, unknown: 0 } });
+        const e = m.get(t); e.controls.push(c.id); e.counts[st === 'in-place' ? 'inPlace' : st]++; if (D3_RANK[st] > D3_RANK[e.status]) e.status = st;
+      });
+    });
+    const posture = [...m.values()].sort((a, b) => a.tactic.localeCompare(b.tactic) || a.technique.localeCompare(b.technique));
+    const tactics = Object.fromEntries(D3_TACTICS.map((t) => {
+      if (t === 'Deceive') return [t, { assessed: false, note: 'Deliberately not assessed' }];
+      const items = posture.filter((e) => e.tactic === t), n = (st) => items.filter((e) => e.status === st).length;
+      return [t, { assessed: items.length > 0, inPlace: n('in-place'), partial: n('partial'), gap: n('gap'), unknown: n('unknown') }];
+    }));
+    return { posture, tactics };
+  }
   function emptyProfile() {
     return { source: 'none', modelVersion: '', orgName: '', sectors: [], sectorMispTerms: {}, countries: [], countryMispNames: {}, targetedAttention: '', dangerPop: '', threatsReceived: '', opposedTopics: [],
-      incidents: [], wizardActors: {}, wizardActorWhy: {}, paths: [], controls: {}, context: [], crownJewels: [], heldAssets: [], narrative: {}, systems: [],
+      partnerCountries: [], partnerCodes: [], partnerMispNames: {}, ctxEffective: [], outageDays: null, countryCodes: [], incidents: [], wizardActors: {}, wizardActorWhy: {}, paths: [], controls: {}, controlDetail: {}, controlEff: {}, controlStatus: {}, controlCounts: null, d3fendPosture: [], d3fendTactics: null, tpTactics: null, contextBands: {}, remoteDetail: {}, capabilities: [], hygiene: null, tpExtras: {}, context: [], crownJewels: [], heldAssets: [], narrative: {}, systems: [],
       accounts: { total: 0, admins: 0, inactiveAdmins: 0, concentrated: [] }, vendors: [], surface: {}, internetFacing: null,
       exposedTechniques: [], tpBehavior: null, tpAttention: null, tpAttentionSources: [], threatProfileUsed: false,
       signals: [], review: [], warnings: [], ignored: [] };
@@ -290,27 +419,37 @@ const Core = (() => {
   function countryFromCode(code) { return ISO[code] || ''; }
   function addSignal(p, source, text, behaviors, focus) { p.signals.push({ source, text, behaviors: behaviors || {}, focus: focus || {} }); }
 
-  /* Validates the 4.1 threatProfile and cross-checks it with responses. Returns a sanitized copy or null. */
+  const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  /* Validates the threatProfile (model 4.1 or 4.2) and cross-checks it with the responses. The block is untrusted derived data:
+   * values that disagree with the responses are ignored and reported, and the mapper recomputes control posture and D3FEND status itself. */
   function parseThreatProfile(tp, p, meta) {
-    if (tp === undefined) { p.warnings.push('Model 4.1 export has no threatProfile block; using responses only.'); return; }
+    const ver = str(meta.modelVersion, 10), v42 = ver === '4.2', expected = TP_SCHEMA_PREFIX + ver;
+    if (tp === undefined) { p.warnings.push(`Model ${ver} export has no threatProfile block; using responses only.`); return; }
     if (!isObj(tp)) { p.warnings.push('threatProfile is not an object; ignored.'); return; }
-    if (tp.schema !== TP_SCHEMA) { p.warnings.push(`threatProfile schema "${str(tp.schema, 60) || 'missing'}" is not ${TP_SCHEMA}; ignored.`); return; }
+    if (tp.schema !== expected) { p.warnings.push(`threatProfile schema "${str(tp.schema, 60) || 'missing'}" is not ${expected}; ignored.`); return; }
     const gen = Date.parse(str(tp.generated, 40)), upd = Date.parse(str(meta.updated, 40));
     if (Number.isFinite(gen) && Number.isFinite(upd) && gen + 1000 < upd) p.warnings.push('threatProfile was generated before the last edit to the assessment and may be stale. Re-export from the wizard.');
     let mismatches = 0;
-    // Countries: add MISP spellings for countries present in responses.
-    if (Array.isArray(tp.countries)) tp.countries.slice(0, 30).forEach((c, i) => {
-      if (!isObj(c) || !/^[A-Z]{2}$/.test(str(c.code, 3))) { p.warnings.push(`threatProfile.countries[${i}] is invalid; ignored.`); return; }
-      const name = str(c.name, 80).trim() || countryFromCode(c.code);
-      if (!p.countries.some((x) => norm(x) === norm(name))) { mismatches++; p.warnings.push(`threatProfile country ${c.code} (${name}) is not in the responses; ignored.`); return; }
-      p.countryMispNames[norm(name)] = strList(c.mispNames, 10, 80);
-    });
+    const mis = (text) => { mismatches++; p.warnings.push(text); };
+    // Countries (primary and additional) and, in 4.2, partner countries: add MISP spellings for countries present in the responses.
+    const countryList = (list, label, codes, store, allowName) => {
+      if (!Array.isArray(list)) return;
+      list.slice(0, 60).forEach((c, i) => {
+        if (!isObj(c) || !/^[A-Z]{2}$/.test(str(c.code, 3))) { p.warnings.push(`threatProfile.${label}[${i}] is invalid; ignored.`); return; }
+        const tpName = str(c.name, 80).trim(), ours = countryFromCode(c.code) || tpName;
+        const present = codes.includes(c.code) || (allowName && p.countries.some((x) => norm(x) === norm(tpName) || norm(x) === norm(ours)));
+        if (!present) { mis(`threatProfile ${label === 'countries' ? 'country' : 'partner country'} ${c.code} (${tpName || ours}) is not in the responses; ignored.`); return; }
+        store[norm(ours)] = strList(c.mispNames, 10, 80);
+      });
+    };
+    countryList(tp.countries, 'countries', p.countryCodes, p.countryMispNames, true);
+    if (v42) countryList(tp.partnerCountries, 'partnerCountries', p.partnerCodes, p.partnerMispNames, false);
     // Sectors: MISP target terms, only for sectors present in responses with matching labels.
     if (Array.isArray(tp.sectors)) tp.sectors.slice(0, SECTORS.length).forEach((s, i) => {
       if (!isObj(s) || !Number.isInteger(s.index) || s.index < 0 || s.index >= SECTORS.length) { p.warnings.push(`threatProfile.sectors[${i}] is invalid; ignored.`); return; }
       const label = SECTORS[s.index];
-      if (str(s.label, 80) !== label) { mismatches++; p.warnings.push(`threatProfile sector index ${s.index} is labeled "${str(s.label, 60)}" but the wizard list says "${label}"; ignored.`); return; }
-      if (!p.sectors.includes(label)) { mismatches++; p.warnings.push(`threatProfile sector "${label}" is not selected in the responses; ignored.`); return; }
+      if (str(s.label, 80) !== label) { mis(`threatProfile sector index ${s.index} is labeled "${str(s.label, 60)}" but the wizard list says "${label}"; ignored.`); return; }
+      if (!p.sectors.includes(label)) { mis(`threatProfile sector "${label}" is not selected in the responses; ignored.`); return; }
       p.sectorMispTerms[label] = [...new Set(strList(s.mispTerms, 20, 80).map((t) => t.toLowerCase()))];
     });
     // Attention level.
@@ -318,14 +457,32 @@ const Core = (() => {
       if (own(ATTENTION_ENUM, tp.attentionLevel)) { p.tpAttention = tp.attentionLevel; p.tpAttentionSources = strList(tp.attentionSources, 10, 80); }
       else p.warnings.push(`threatProfile.attentionLevel "${str(tp.attentionLevel, 20)}" is not general/possible/high; ignored.`);
     }
-    // Exposed techniques.
+    // Control posture (4.2): validated, then cross-checked against the values the mapper computed from the responses.
+    const capped = (name, arr, max) => { if (Array.isArray(arr) && arr.length > max) p.warnings.push(`threatProfile.${name} has more than ${max} entries; the extra entries were ignored.`); };
+    if (v42) {
+      capped('controlPosture', tp.controlPosture, 40); capped('d3fendPosture', tp.d3fendPosture, 80); capped('threatSources', tp.threatSources, 8);
+      if (Array.isArray(tp.controlPosture)) tp.controlPosture.slice(0, 40).forEach((x, i) => {
+        const fieldsOk = isObj(x) && [['coverage', ENUMS.cov], ['providedBy', ENUMS.prov], ['evidence', ENUMS.evid]].every(([f, a]) => x[f] === undefined || x[f] === '' || a.includes(x[f]));
+        if (!isObj(x) || !CONTROL_IDS.has(x.control) || !(x.answer === 'Not answered' || CONTROL_ANSWERS.includes(x.answer)) || !POSTURE_STATUS.includes(x.status) || typeof x.effectiveness !== 'number' || !(x.effectiveness >= 0 && x.effectiveness <= 1) || !isObj(x.detail) || Object.keys(x.detail).length > 40 || !fieldsOk) { p.warnings.push(`threatProfile.controlPosture[${i}] is invalid; ignored.`); return; }
+        const mine = p.controls[x.control] || 'Not answered';
+        if (x.answer !== mine) mis(`threatProfile.controlPosture lists ${x.control} as "${x.answer}" but the response is "${mine}".`);
+        else if (x.status !== p.controlStatus[x.control] || Math.abs(x.effectiveness - p.controlEff[x.control]) > 0.02) mis(`threatProfile.controlPosture ${x.control}: ${x.status} at ${x.effectiveness} differs from the value computed from the responses (${p.controlStatus[x.control]} at ${p.controlEff[x.control]}).`);
+      });
+      else p.warnings.push('Model 4.2 threatProfile has no controlPosture; control posture was computed from the responses.');
+    }
+    // Exposed techniques. A partial control source weighs 1 minus the control's effectiveness (computed from the responses); other statuses use fixed weights.
+    const srcWeight = (s) => {
+      if (s.status === 'partial' && /^controls\.C\d{1,2}$/.test(s.source)) { const id = s.source.slice(9); if (own(p.controlEff, id)) return Math.round((1 - p.controlEff[id]) * 100) / 100; }
+      return EXPOSURE_STATUS[s.status];
+    };
     const exp = new Map();
     if (Array.isArray(tp.exposedTechniques)) tp.exposedTechniques.slice(0, 300).forEach((t, i) => {
       if (!isObj(t) || !TECH_EXACT.test(str(t.id, 12))) { p.warnings.push(`threatProfile.exposedTechniques[${i}] has an invalid ATT&CK ID; ignored.`); return; }
       const srcs = (Array.isArray(t.sources) ? t.sources : []).slice(0, 30).filter(isObj).map((s) => ({ source: str(s.source, 80), status: own(EXPOSURE_STATUS, s.status) ? s.status : '', detail: str(s.detail, 80) })).filter((s) => s.source && s.status);
       if (!srcs.length) { p.warnings.push(`threatProfile technique ${t.id} has no valid sources; ignored.`); return; }
-      const best = srcs.reduce((a, s) => (EXPOSURE_STATUS[s.status] > EXPOSURE_STATUS[a] ? s.status : a), 'unknown');
-      exp.set(t.id, { id: t.id, status: best, sources: srcs });
+      srcs.forEach((s) => { s.weight = srcWeight(s); });
+      const best = srcs.reduce((a, s) => (s.weight > a.weight ? s : a), srcs[0]);
+      exp.set(t.id, { id: t.id, status: best.status, weight: best.weight, sources: srcs });
     });
     p.exposedTechniques = [...exp.values()];
     // Behavior weights.
@@ -340,28 +497,63 @@ const Core = (() => {
       }
       p.tpBehavior = bw;
     }
-    // Cross-check control gaps and crown jewels.
+    // Control gaps (4.2 adds status, effectiveness, and kind) and crown jewels.
     if (Array.isArray(tp.controlGaps)) tp.controlGaps.slice(0, 40).forEach((g) => {
       if (!isObj(g) || !CONTROL_IDS.has(g.control)) return;
-      if (p.controls[g.control] !== g.answer) { mismatches++; p.warnings.push(`threatProfile lists ${g.control} as "${str(g.answer, 20)}" but the response is "${p.controls[g.control] || 'not answered'}".`); }
+      const mine = p.controls[g.control] || 'Not answered';
+      if (mine !== g.answer) { mis(`threatProfile lists ${g.control} as "${str(g.answer, 20)}" but the response is "${mine}".`); return; }
+      if (v42 && ((g.status !== undefined && !['gap', 'partial', 'unknown'].includes(g.status)) || (g.kind !== undefined && !['technical', 'governance'].includes(g.kind)) || (g.effectiveness !== undefined && !(typeof g.effectiveness === 'number' && g.effectiveness >= 0 && g.effectiveness <= 1)))) p.warnings.push(`threatProfile.controlGaps entry for ${g.control} has an unexpected status, kind, or effectiveness; those fields were ignored.`);
     });
     if (Array.isArray(tp.crownJewels)) tp.crownJewels.slice(0, ASSETS.length).forEach((c) => {
       if (!isObj(c) || !Number.isInteger(c.index) || !ASSETS[c.index]) return;
-      if (!p.crownJewels.includes(ASSETS[c.index])) { mismatches++; p.warnings.push(`threatProfile crown jewel "${ASSETS[c.index]}" is not marked in the responses.`); }
+      if (!p.crownJewels.includes(ASSETS[c.index])) mis(`threatProfile crown jewel "${ASSETS[c.index]}" is not marked in the responses.`);
     });
+    if (v42) {
+      // D3FEND posture: the mapper computed its own from the responses; a disagreeing entry is reported and ignored.
+      if (Array.isArray(tp.d3fendPosture)) tp.d3fendPosture.slice(0, 80).forEach((e, i) => {
+        if (!isObj(e) || typeof e.technique !== 'string' || e.technique.length > 80 || !D3_TACTICS.concat(['Unmapped']).includes(e.tactic) || !['in-place', 'partial', 'gap', 'unknown'].includes(e.status) || !Array.isArray(e.controls) || e.controls.length > 40 || !e.controls.every((c) => CONTROL_IDS.has(c)) || !isObj(e.counts)) { p.warnings.push(`threatProfile.d3fendPosture[${i}] is invalid; ignored.`); return; }
+        const mine = p.d3fendPosture.find((x) => x.technique === e.technique);
+        if (!mine) mis(`threatProfile D3FEND technique "${str(e.technique, 60)}" is not one the mapper knows; ignored.`);
+        else if (mine.status !== e.status) mis(`threatProfile D3FEND status for "${e.technique}" is ${e.status} but the responses give ${mine.status}.`);
+      });
+      if (tp.d3fendTactics !== undefined && !(isObj(tp.d3fendTactics) && Object.keys(tp.d3fendTactics).every((k) => D3_TACTICS.includes(k) && isObj(tp.d3fendTactics[k])))) p.warnings.push('threatProfile.d3fendTactics has an unexpected format; the mapper computed tactic coverage from the responses.');
+      // Threat-source ratings.
+      if (Array.isArray(tp.threatSources)) tp.threatSources.slice(0, 8).forEach((t, i) => {
+        if (!isObj(t) || !own(WIZARD_ACTORS, t.id) || !intIn(t.score, 1, 5)) { p.warnings.push(`threatProfile.threatSources[${i}] is invalid; ignored.`); return; }
+        if (p.wizardActors[t.id] !== t.score) mis(`threatProfile rates "${WIZARD_ACTORS[t.id]}" ${t.score}/5 but the response is ${p.wizardActors[t.id] || 'not rated'}.`);
+      });
+      // Context flags, capabilities, hygiene counts, and summaries: shape checks and cross-checks where the responses hold the same data.
+      if (isObj(tp.context)) {
+        const flagsOk = (a) => Array.isArray(a) && a.length <= 5 && a.every((k) => own(CONTEXT_FLAGS, k));
+        const bandsOk = isObj(tp.context.bands) && Object.keys(tp.context.bands).every((k) => own(CONTEXT_BANDS, k) && CONTEXT_BANDS[k].includes(tp.context.bands[k]));
+        if (!flagsOk(tp.context.flags) || !flagsOk(tp.context.effective) || !bandsOk) p.warnings.push('threatProfile.context has an unexpected format; ignored.');
+        else if ([...tp.context.effective].sort().join() !== [...p.ctxEffective].sort().join()) mis('threatProfile.context lists different effective context flags than the responses produce.');
+      } else if (tp.context !== undefined) p.warnings.push('threatProfile.context is not an object; ignored.');
+      if (Array.isArray(tp.capabilities)) {
+        if (tp.capabilities.length > CAPABILITIES.length || !tp.capabilities.every((c) => CAPABILITIES.includes(c))) p.warnings.push('threatProfile.capabilities has an unexpected format; ignored.');
+        else if ([...tp.capabilities].sort().join('|') !== [...p.capabilities].sort().join('|')) mis('threatProfile.capabilities differ from the responses.');
+      }
+      const ints = (o) => isObj(o) && Object.keys(o).length <= 20 && Object.values(o).every((v) => intIn(v, 0, 10000));
+      for (const k of ['hygiene', 'systemSummary', 'vendorSummary']) if (tp[k] !== undefined && !ints(tp[k])) p.warnings.push(`threatProfile.${k} has an unexpected format; ignored.`);
+      if (isObj(tp.hygiene) && p.hygiene && (tp.hygiene.personalChecked !== p.hygiene.personalChecked || tp.hygiene.travelChecked !== p.hygiene.travelChecked)) mis('threatProfile.hygiene counts differ from the responses.');
+      if (tp.remoteAccessDetail !== undefined) {
+        const okRd = isObj(tp.remoteAccessDetail) && Object.keys(tp.remoteAccessDetail).every((m) => REMOTE_DETAIL_METHODS.includes(m) && isObj(tp.remoteAccessDetail[m]) && ['mfa', 'exposed'].every((f) => ['', 'Yes', 'No', 'Not sure'].includes(tp.remoteAccessDetail[m][f] === undefined ? '' : tp.remoteAccessDetail[m][f])) && (tp.remoteAccessDetail[m].count === null || tp.remoteAccessDetail[m].count === undefined || intIn(tp.remoteAccessDetail[m].count, 0, 10000)));
+        if (!okRd) p.warnings.push('threatProfile.remoteAccessDetail has an unexpected format; ignored.');
+      }
+      if (isObj(tp.narrative)) for (const k of ['leastPreparedType', 'mostLikelyType', 'mostDamagingType']) if (tp.narrative[k] !== undefined && tp.narrative[k] !== '' && !own(NARRATIVE, tp.narrative[k])) p.warnings.push(`threatProfile.narrative.${k} is not a known category; ignored.`);
+    }
     if (mismatches) p.warnings.push(`${mismatches} threatProfile value(s) disagree with the responses. Responses were used; re-export from the wizard to refresh the profile.`);
     p.threatProfileUsed = true;
   }
-
   function parseFullAssessment(obj) {
     inspectWizardTree(obj);
     const ver = str(obj.meta.modelVersion, 20);
     if (!SUPPORTED_MODELS.includes(ver)) throw new Error(`Unsupported assessment model version "${ver || 'none'}". Supported: ${SUPPORTED_MODELS.join(', ')}.`);
     if (!isObj(obj.responses)) throw new Error('Assessment is missing "responses".');
-    const v41 = ver === '4.1';
+    const v41 = ver !== '4.0', v42 = ver === '4.2'; // v41: 4.1-style picklists and threatProfile (true for 4.1 and 4.2); v42: 4.2 answer model
     const r = obj.responses, p = emptyProfile(); p.source = 'full'; p.modelVersion = ver;
     const review = (field, value, use) => p.review.push({ field, value: value === '' || value === undefined || value === null || (Array.isArray(value) && !value.length) ? '—' : Array.isArray(value) ? value.join('; ') : String(value), use });
-    for (const sec of ['intake', 'profile', 'threat', 'surface', 'context', 'controls', 'intelligence', 'plan', 'engagement']) {
+    for (const sec of ['intake', 'profile', 'threat', 'surface', 'context', 'controls', 'controlDetail', 'intelligence', 'plan', 'engagement']) {
       if (own(r, sec) && !isObj(r[sec])) { p.warnings.push(`responses.${sec} is not an object; ignored.`); delete r[sec]; }
     }
     if (!isObj(r.profile)) p.warnings.push('No organization profile was found; sector and geography matching will be weak.');
@@ -373,17 +565,25 @@ const Core = (() => {
     p.sectors = checkedList(r, 'profile.sectors', SECTORS, p);
     const primaryRaw = txt(r, 'profile.primaryCountry', 200);
     let primary = primaryRaw;
-    if (/^[A-Z]{2}$/.test(primaryRaw)) { primary = countryFromCode(primaryRaw); if (!primary) { p.warnings.push(`profile.primaryCountry code "${primaryRaw}" is not in the built-in list; using threatProfile name if available.`); const c = isObj(obj.threatProfile) && Array.isArray(obj.threatProfile.countries) ? obj.threatProfile.countries.find((x) => isObj(x) && x.code === primaryRaw) : null; primary = c ? str(c.name, 80) : primaryRaw; } }
+    if (/^[A-Z]{2}$/.test(primaryRaw)) { primary = countryFromCode(primaryRaw); if (!primary) { const c = isObj(obj.threatProfile) && Array.isArray(obj.threatProfile.countries) ? obj.threatProfile.countries.find((x) => isObj(x) && x.code === primaryRaw) : null; primary = c ? str(c.name, 80) : primaryRaw; if (!c) p.warnings.push(`profile.primaryCountry code "${primaryRaw}" is not in the built-in list and the threatProfile has no name for it; the code is used as text.`); } }
     else if (v41 && primaryRaw) p.warnings.push('profile.primaryCountry is not an ISO 3166-1 alpha-2 code; used as text.');
+    if (/^[A-Z]{2}$/.test(primaryRaw)) p.countryCodes.push(primaryRaw);
+    const tpC = isObj(obj.threatProfile) ? obj.threatProfile : null;
+    const nameOf = (code) => countryFromCode(code) || str(((tpC ? [].concat(Array.isArray(tpC.countries) ? tpC.countries : [], Array.isArray(tpC.partnerCountries) ? tpC.partnerCountries : []) : []).filter(isObj).find((x) => x.code === code) || {}).name, 80);
+    const codeList = (path, cap) => { const v = getPath(r, path); if (v === undefined) return []; if (!Array.isArray(v) || v.length > cap) { p.warnings.push(`${path}: expected a list of up to ${cap} ISO country codes; ignored.`); return []; } return v.filter((c) => { const ok = typeof c === 'string' && /^[A-Z]{2}$/.test(c); if (!ok) p.warnings.push(`${path}: invalid country code ignored.`); return ok; }); };
+    const addlNames = [];
+    if (v41) codeList('profile.additionalCountries', 60).forEach((c) => { const n = nameOf(c); if (n) { addlNames.push(n); p.countryCodes.push(c); } else p.warnings.push(`profile.additionalCountries: code "${c}" is not in the built-in list or the threatProfile; ignored.`); });
+    if (v42) codeList('profile.partnerCountries', 50).forEach((c) => { const n = nameOf(c); if (n) { p.partnerCountries.push(n); p.partnerCodes.push(c); } else p.warnings.push(`profile.partnerCountries: code "${c}" is not in the built-in list or the threatProfile; ignored.`); });
     const extraRaw = getPath(r, 'profile.additionalRegions');
     const extra = Array.isArray(extraRaw) ? extraRaw.slice(0, 30).map((x) => { const s = str(x, 80).trim(); return /^[A-Z]{2}$/.test(s) ? (countryFromCode(s) || s) : s; }) : str(extraRaw, 1200).split(/[,;\n]/);
-    p.countries = [primary, ...extra].map((x) => x.trim()).filter(Boolean).slice(0, 30);
+    p.countries = [primary, ...addlNames, ...extra].map((x) => x.trim()).filter(Boolean).slice(0, 60);
     p.targetedAttention = enumVal(r, 'profile.targetedAttention', YNU, p);
     p.dangerPop = enumVal(r, 'intake.dangerPop', YNU, p);
     p.threatsReceived = enumVal(r, 'profile.threatsReceived', YNU, p);
     p.opposedTopics = tokenKeys(r, 'profile.opposedTopics', null, p);
     review('Sectors', p.sectors, 'Sector matching against MISP target fields');
     review('Countries / regions', p.countries, 'Geography matching against MISP victim fields');
+    if (v42) review('Partner, student, and exchange countries', p.partnerCountries, 'Geography matching at reduced weight (victim fields only)');
     review('Targeted attention', p.targetedAttention, 'Actor-type weighting (Yes = high, Not sure = partial)');
     review('Physical-danger population', p.dangerPop, 'Actor-type weighting and referral notice');
     if (v41) { review('Threats received (past 2 years)', p.threatsReceived, 'Yes raises attention to high'); review('Opposed topics', p.opposedTopics, 'Any selection raises attention to at least possible'); }
@@ -416,22 +616,71 @@ const Core = (() => {
     for (const [k, label] of [['mostLikely', 'Most likely'], ['mostDamaging', 'Most damaging'], ['leastPrepared', 'Least prepared for'], ['scenarioMoney', 'Money scenario'], ['scenarioData', 'Data scenario'], ['scenarioOutage', 'Outage scenario']]) {
       p.narrative[k] = txt(r, `threat.${k}`, 1200); review(label, p.narrative[k], 'Keyword hints (low weight, shown as evidence)');
     }
-    const lpt = tokenVal(r, 'threat.leastPreparedType', Object.keys(BEHAVIORS).concat(['accident', 'insider', 'outage', 'unknown']), p);
-    if (lpt) { p.narrative.leastPreparedType = lpt; review('Least prepared for (category)', lpt, 'Behavior weighting'); if (own(BEHAVIORS, lpt)) addSignal(p, 'Least prepared for', `Category: ${BEHAVIORS[lpt].label}`, { [lpt]: 1.5 }, Object.fromEntries(BEHAVIOR_FOCUS[lpt].map((f) => [f, 1]))); }
+    const narr = (key, label, w) => {
+      const t = tokenVal(r, `threat.${key}`, Object.keys(NARRATIVE), p); if (!t) return;
+      p.narrative[key] = t; const n = NARRATIVE[t]; review(`${label} (category)`, n ? n.label : t, 'Behavior weighting and focus areas');
+      if (!n || (!n.b.length && !n.f.length)) return;
+      const foc = Object.fromEntries([...new Set([...n.f, ...n.b.flatMap((g) => BEHAVIOR_FOCUS[g])])].map((f) => [f, 1]));
+      addSignal(p, label, `Category: ${n.label}`, Object.fromEntries(n.b.map((g) => [g, w])), foc);
+    };
+    narr('leastPreparedType', 'Least prepared for', 1.5);
+    if (v42) {
+      narr('mostLikelyType', 'Most likely', 1); narr('mostDamagingType', 'Most damaging', 1);
+      const od = getPath(r, 'threat.outageDays');
+      if (od !== undefined && od !== null && od !== '') {
+        if (intIn(od, 0, 10000)) {
+          p.outageDays = od; review('Days operable without core systems', od, `Backup and response focus when at or below ${OUTAGE_LOW_DAYS} days`);
+          if (od <= OUTAGE_LOW_DAYS) addSignal(p, 'Outage tolerance', `Core systems can be down at most ${od} day(s) before operations stop`, {}, { BACKUP: 1.5, RESPONSE: 1, AVAILABILITY: .5 });
+        } else p.warnings.push('threat.outageDays: not a whole number 0–10000; ignored.');
+      }
+    }
 
     // Controls and context
     const ctl = getPath(r, 'controls');
     if (isObj(ctl)) for (const k of Object.keys(ctl)) {
       if (!CONTROL_IDS.has(k)) { p.warnings.push(`controls.${k}: unknown control ID; ignored.`); continue; }
+      if (EXT_IDS.has(k) && !v42) { p.warnings.push(`controls.${k}: extended controls are part of model 4.2 only; ignored.`); continue; }
       if (CONTROL_ANSWERS.includes(ctl[k])) p.controls[k] = ctl[k]; else p.warnings.push(`controls.${k}: unexpected answer "${str(ctl[k], 30)}"; treated as not answered.`);
     }
-    const unanswered = CONTROLS.filter((c) => !p.controls[c.id]).map((c) => c.id);
+    const unanswered = CONTROLS.filter((c) => !c.ext && !p.controls[c.id]).map((c) => c.id), extUnanswered = v42 ? CONTROLS.filter((c) => c.ext && !p.controls[c.id]).map((c) => c.id) : [];
     if (isObj(ctl) && unanswered.length) p.warnings.push(`Controls not answered (treated as not in place): ${unanswered.join(', ')}.`);
+    if (isObj(ctl) && extUnanswered.length) p.warnings.push(`Extended controls not answered (treated as unknown, not as gaps): ${extUnanswered.join(', ')}.`);
     review('Control answers', CONTROL_ANSWERS.map((a) => `${a}: ${Object.values(p.controls).filter((v) => v === a).length}`), 'Risk-path recomputation; gaps shown against each focus area');
-    const ctx = getPath(r, 'context');
-    if (isObj(ctx)) for (const k of Object.keys(ctx)) { if (!own(CONTEXT_FLAGS, k)) p.warnings.push(`context.${k}: unknown flag; ignored.`); else if (ctx[k] === true) p.context.push(CONTEXT_FLAGS[k]); }
+    const cdt = getPath(r, 'controlDetail');
+    if (cdt !== undefined) {
+      if (!v42) p.warnings.push('controlDetail is not part of this model version; ignored.');
+      else if (!isObj(cdt)) p.warnings.push('controlDetail is not an object; ignored.');
+      else for (const id of Object.keys(cdt)) {
+        if (!CONTROL_IDS.has(id) || !isObj(cdt[id])) { p.warnings.push(`controlDetail.${id}: unknown control or not an object; ignored.`); continue; }
+        const schema = { ...DETAIL_BASE, ...(own(DETAIL, id) ? DETAIL[id] : {}) }, clean = {};
+        for (const f of Object.keys(cdt[id])) {
+          if (!own(schema, f)) { p.warnings.push(`controlDetail.${id}.${f}: unknown field; ignored.`); continue; }
+          const v = cdt[id][f], def = schema[f], bad = () => p.warnings.push(`controlDetail.${id}.${f}: unexpected value; ignored.`);
+          if (def === 'text') { if (typeof v !== 'string' || v.length > 200) bad(); continue; } // role text is checked and discarded
+          if (v === '' || v === null || v === undefined) continue;
+          if (Array.isArray(def)) { if (typeof v === 'string' && def.includes(v)) clean[f] = v; else bad(); }
+          else if (def === 'int') { if (intIn(v, 0, 10000)) clean[f] = v; else bad(); }
+          else if (def === 'date') { if (typeof v === 'string' && DATE_RE.test(v) && Number.isFinite(Date.parse(v))) clean[f] = v; else bad(); }
+        }
+        p.controlDetail[id] = clean;
+      }
+    }
+    const ctx = getPath(r, 'context'), ctxClean = {};
+    if (isObj(ctx)) for (const k of Object.keys(ctx)) {
+      if (own(CONTEXT_FLAGS, k)) { if (ctx[k] === true) ctxClean[k] = true; }
+      else if (v42 && own(CONTEXT_BANDS, k)) { if (ctx[k] === '' || ctx[k] === undefined) continue; if (typeof ctx[k] === 'string' && CONTEXT_BANDS[k].includes(ctx[k])) { ctxClean[k] = ctx[k]; p.contextBands[k] = ctx[k]; } else p.warnings.push(`context.${k}: unexpected value; ignored.`); }
+      else p.warnings.push(`context.${k}: unknown flag; ignored.`);
+    }
+    p.ctxEffective = Object.keys(CONTEXT_FLAGS).filter((k) => ctxOn({ context: ctxClean }, k));
+    p.context = p.ctxEffective.map((k) => CONTEXT_FLAGS[k]);
     review('Context flags', p.context, 'Raise impact/likelihood of linked risk paths');
-    p.paths = computePaths({ controls: p.controls, context: isObj(ctx) ? ctx : {} });
+    if (Object.keys(p.contextBands).length) review('Context bands', Object.entries(p.contextBands).map(([k, v]) => `${k}: ${v}`), 'Switch on the matching context flags above');
+    CONTROLS.forEach((c) => { if (c.ext && !v42) return; const a = p.controls[c.id] || '', e = ctlEff(c.id, a, p.controlDetail[c.id]); p.controlEff[c.id] = e; p.controlStatus[c.id] = ctlStatus(c.id, a, e); });
+    p.controlCounts = { 'in-place': 0, partial: 0, gap: 0, unknown: 0, na: 0 };
+    Object.values(p.controlStatus).forEach((st) => { p.controlCounts[st]++; });
+    review('Control posture (computed)', Object.entries(p.controlCounts).map(([k, v]) => `${k}: ${v}`), 'Partial credit, gaps, and unknowns; drives risk paths and D3FEND status');
+    const d3 = computeD3(p); p.d3fendPosture = d3.posture; p.d3fendTactics = d3.tactics;
+    p.paths = computePaths({ controls: p.controls, controlDetail: p.controlDetail, context: ctxClean });
     const open = p.paths.filter((x) => x.status === 'Open').map((x) => x.id), reduced = p.paths.filter((x) => x.status === 'Reduced').map((x) => x.id);
     review('Risk paths (recomputed)', [`Open: ${open.join(', ') || 'none'}`, `Reduced: ${reduced.join(', ') || 'none'}`], 'Behavior weighting and focus areas');
 
@@ -461,6 +710,7 @@ const Core = (() => {
     const travelOk = checkedList(r, 'surface.travel', TRAVEL, p), travelMissing = TRAVEL.filter((x) => !travelOk.includes(x));
     if (getPath(r, 'surface.travel') !== undefined) travelMissing.forEach((x) => addSignal(p, 'Home and travel', `Not confirmed: ${x}`, {}, /banking/.test(x) ? { DEVICE: 1, PAYMENT: 1 } : { DEVICE: 1 }));
     review('Home/travel checks not confirmed', getPath(r, 'surface.travel') === undefined ? 'Section not completed' : travelMissing, 'Focus area (device)');
+    p.hygiene = { personalChecked: personalOk.length, travelChecked: travelOk.length };
     p.surface = { domains: txt(r, 'surface.domains', 300), emailHome: txt(r, 'surface.emailHome', 300), spoofing: txt(r, 'surface.spoofing', 300), expiry: txt(r, 'surface.expiry', 300) };
     if (p.surface.spoofing && p.controls.C4 === 'Yes' && /\b(none|p=none|monitor)/i.test(p.surface.spoofing)) addSignal(p, 'Domain', `C4 answered Yes but spoofing note says “${p.surface.spoofing}”`, { financial: .5 }, { FILTER: 1.5 });
     if (/(poof|lapse|no auto|manual|don.?t know|unknown)/i.test(p.surface.expiry)) addSignal(p, 'Domain', `Domain expiry handling: “${p.surface.expiry}”`, {}, { VENDOR: 1, AVAILABILITY: .5 });
@@ -472,7 +722,23 @@ const Core = (() => {
     const platform = tokenVal(r, 'surface.web.platform', KNOWN.platform, p);
     const webOwner = tokenVal(r, 'surface.web.patchOwner', KNOWN.owner, p);
     const selfHosted = enumVal(r, 'surface.selfHosted', YNU, p);
-    const remote = tokenKeys(r, 'surface.remoteAccess', KNOWN.remote, p).filter((x) => x !== 'none');
+    const remoteAll = tokenKeys(r, 'surface.remoteAccess', KNOWN.remote, p), remote = remoteAll.filter((x) => x !== 'none' && x !== 'unknown');
+    const rd = getPath(r, 'surface.remoteAccessDetail');
+    if (rd !== undefined) {
+      if (!v42) p.warnings.push('surface.remoteAccessDetail is not part of this model version; ignored.');
+      else if (!isObj(rd)) p.warnings.push('surface.remoteAccessDetail is not an object; ignored.');
+      else for (const m of Object.keys(rd)) {
+        if (!REMOTE_DETAIL_METHODS.includes(m) || !isObj(rd[m])) { p.warnings.push(`surface.remoteAccessDetail.${m}: unknown method or not an object; ignored.`); continue; }
+        const o = rd[m], c = {};
+        for (const f of Object.keys(o)) {
+          if (o[f] === '' || o[f] === null || o[f] === undefined) continue;
+          if ((f === 'mfa' || f === 'exposed') && ENUMS.yns.includes(o[f])) c[f] = o[f];
+          else if (f === 'count' && intIn(o[f], 0, 10000)) c[f] = o[f];
+          else p.warnings.push(`surface.remoteAccessDetail.${m}.${f}: unknown field or unexpected value; ignored.`);
+        }
+        p.remoteDetail[m] = c;
+      }
+    }
     const infraOwner = tokenVal(r, 'surface.infraPatchOwner', KNOWN.owner, p);
     const signin = enumVal(r, 'surface.logging.signinLogs', YNU, p), alerts = enumVal(r, 'surface.logging.alertReview', YNU, p);
     const has41Surface = [provider, mfaType, legacy, platform, selfHosted, signin, alerts].some(Boolean) || remote.length;
@@ -489,14 +755,51 @@ const Core = (() => {
     else if (mfaType === 'sms') addSignal(p, 'Email platform', 'Email second sign-in step uses SMS (vulnerable to SIM swap)', { credential: .5 }, { IDENTITY: 1, EXPOSURE: .5 });
     if (legacy === 'No') addSignal(p, 'Email platform', 'Legacy sign-in protocols are not disabled (bypass MFA)', { credential: 1 }, { IDENTITY: 2 });
     else if (legacy === 'Not sure') addSignal(p, 'Email platform', 'Unknown whether legacy sign-in protocols are disabled', { credential: .5 }, { IDENTITY: 1 });
-    if (['wordpress', 'othercms'].includes(platform)) addSignal(p, 'Website', `Website runs on a ${platform === 'wordpress' ? 'WordPress' : 'content-management'} platform that needs regular updates`, { web: 1, hacktivism: .5 }, { WEB: 2, PATCH: 1 });
-    if (platform && platform !== 'static' && ['nobody', 'unknown'].includes(webOwner)) addSignal(p, 'Website', 'No clear owner for website updates', { web: .5 }, { WEB: 1.5, PATCH: 1 });
+    if (['wordpress', 'othercms'].includes(platform)) {
+      // 4.2: managed updates (C11) plus a web firewall or admin protection (C37) treat the content system as mitigated; managed updates alone halve it.
+      const ownerOk = ['staff', 'volunteer', 'contractor', 'provider'].includes(webOwner), c11 = p.controls.C11, c37 = p.controls.C37;
+      const k = !v42 ? 1 : (c11 === 'Yes' && ownerOk && (c37 === 'Yes' || c37 === 'Partial')) ? 0 : ((c11 === 'Yes' || c11 === 'Partial') && ownerOk) ? (c11 === 'Yes' ? .5 : .75) : 1;
+      if (k > 0) addSignal(p, 'Website', `Website runs on a ${platform === 'wordpress' ? 'WordPress' : 'content-management'} platform that needs regular updates${k < 1 ? ' (partly mitigated: managed updates recorded)' : ''}`, { web: k, hacktivism: .5 * k }, { WEB: 2 * k, PATCH: k });
+    }
+    if (platform && !['static', 'none'].includes(platform) && ['nobody', 'unknown'].includes(webOwner)) addSignal(p, 'Website', 'No clear owner for website updates', { web: .5 }, { WEB: 1.5, PATCH: 1 });
     if (selfHosted === 'Yes') addSignal(p, 'Internet-facing services', 'Self-hosted servers are reachable from the internet', { ransomware: .5, web: .5 }, { PATCH: 2, LOGGING: 1, BACKUP: .5 });
     else if (selfHosted === 'Not sure') addSignal(p, 'Internet-facing services', 'Unknown whether self-hosted servers are reachable from the internet', {}, { PATCH: 1 });
-    if (remote.length) addSignal(p, 'Internet-facing services', `Remote access in use: ${remote.join(', ')}`, { ransomware: remote.includes('rdp') ? 1.5 : .5, credential: .5 }, { IDENTITY: 1, PATCH: remote.includes('rdp') ? 2 : 1, LOGGING: .5 });
+    const rdOf = (v) => p.remoteDetail[v] || {};
+    const remoteLive = remote.filter((v) => !(rdOf(v).mfa === 'Yes' && rdOf(v).exposed === 'No')), remoteNoMfa = remoteLive.filter((v) => rdOf(v).mfa !== 'Yes');
+    if (remoteLive.length) {
+      const k = remoteNoMfa.length ? 1 : .5; // every live method requires a second sign-in step: half weight
+      addSignal(p, 'Internet-facing services', `Remote access in use: ${remoteLive.join(', ')}${remoteNoMfa.length ? '' : ' (second sign-in step required)'}`, { ransomware: (remoteLive.includes('rdp') ? 1.5 : .5) * k, credential: .5 * k }, { IDENTITY: 1 * k, PATCH: (remoteLive.includes('rdp') ? 2 : 1) * k, LOGGING: .5 * k });
+    }
+    if (remoteAll.includes('unknown')) addSignal(p, 'Internet-facing services', 'Unknown whether remote access is in use', {}, { PATCH: .5, IDENTITY: .5 });
     if ((selfHosted === 'Yes' || remote.length) && ['nobody', 'unknown'].includes(infraOwner)) addSignal(p, 'Internet-facing services', 'No clear owner for patching servers or remote access', { ransomware: .5 }, { PATCH: 1.5 });
     if (signin === 'No' || signin === 'Not sure') addSignal(p, 'Logging', `Sign-in logs kept: ${signin}`, {}, { LOGGING: signin === 'No' ? 2 : 1 });
     if (alerts === 'No' || alerts === 'Not sure') addSignal(p, 'Logging', `Security alerts reviewed: ${alerts}`, {}, { LOGGING: alerts === 'No' ? 2 : 1, RESPONSE: .5 });
+
+    if (v42 && getPath(r, 'intelligence.capabilities') !== undefined) {
+      p.capabilities = checkedList(r, 'intelligence.capabilities', CAPABILITIES, p);
+      review('People who receive warnings can', p.capabilities, 'Response focus (can a warned person isolate a device or reset passwords?)');
+      const missingCap = ['Isolate a device', 'Reset passwords'].filter((x) => !p.capabilities.includes(x));
+      if (missingCap.length) addSignal(p, 'Intelligence capability', `Those who receive warnings cannot: ${missingCap.join(', ').toLowerCase()}`, {}, { RESPONSE: 1 });
+    }
+    if (v42) {
+      // Findings from control details. Each fires only on a specific recorded answer (never on a blank) and is listed in the extraction details.
+      const dt = (id, f) => (p.controlDetail[id] || {})[f], ans = (id) => p.controls[id], has = (id) => ans(id) === 'Yes' || ans(id) === 'Partial';
+      const cd = (text, b, f) => addSignal(p, 'Control details', text, b, f);
+      if (has('C4') && ['missing', 'monitor'].includes(dt('C4', 'dmarc'))) cd(`DMARC is ${dt('C4', 'dmarc') === 'missing' ? 'not published' : 'monitor-only'} although C4 is answered ${ans('C4')}`, { financial: .5 }, { FILTER: 1.5 });
+      if (has('C6') && ['older', 'never'].includes(dt('C6', 'restoreTested'))) cd(`Backups exist but a restore was ${dt('C6', 'restoreTested') === 'never' ? 'never tested' : 'last tested more than a year ago'}`, { ransomware: .5 }, { BACKUP: 1.5 });
+      if (has('C6') && dt('C6', 'scopeSaas') === 'No') cd('Backups do not cover the identity system and cloud (SaaS) data', { ransomware: .5 }, { BACKUP: 1 });
+      if (dt('C7', 'personal') === 'none') cd('Personal devices can hold work data with no controls', { credential: .5 }, { DEVICE: 1.5 });
+      const late = ['employees', 'faculty', 'affiliates', 'students'].filter((f) => dt('C8', f) === 'No');
+      if (late.length) cd(`Access removal is not timely for: ${late.join(', ')}`, { harassment: .5 }, { ACCESS: 1.5 });
+      if (dt('C12', 'guestSharing') === 'anyone') cd('Files can be shared with anyone who has the link', {}, { DATA: 1.5 });
+      if (dt('C23', 'forwardBlocked') === 'No') cd('Automatic forwarding to outside addresses is not blocked', { credential: .5 }, { FILTER: 1, LOGGING: .5 });
+      if (dt('C37', 'cmsMfa') === 'No' || dt('C37', 'adminRestricted') === 'No') cd('Website admin logins lack a second step or are open to the whole internet', { web: .5 }, { WEB: 1.5 });
+      if (['none', 'sms'].includes(dt('C1', 'admins'))) cd(`Administrators use ${dt('C1', 'admins') === 'none' ? 'no second sign-in step' : 'text-message codes'}`, { credential: 1 }, { IDENTITY: 2 });
+      if (dt('C1', 'affiliates') === 'none') cd('Affiliates, guests, or contractors have no second sign-in step', { credential: .5 }, { IDENTITY: 1 });
+      if (dt('C5', 'approvers') === 'none') cd('Payment changes have no approval rule', { financial: .5 }, { PAYMENT: 1.5 });
+      if (dt('C10', 'separateAdmin') === 'lt50') cd('Fewer than half of administrators use a separate admin account', {}, { ACCESS: 1 });
+      review('Control details recorded', Object.entries(p.controlDetail).filter(([, d]) => Object.keys(d).length).map(([id, d]) => `${id}: ${Object.keys(d).length} field(s)`), 'Partial credit (coverage, evidence, selected fields) and the findings above');
+    }
 
     // Tables
     const tables = isObj(obj.tables) ? obj.tables : {};
@@ -515,10 +818,10 @@ const Core = (() => {
       });
       return out;
     };
-    const sys = rows('systems', ['system', 'holds', 'admin', 'others'], ['mfa', 'internetFacing', 'sharedLogin']).filter((s) => s.holds || s.admin || s.others || s.mfa);
+    const sys = rows('systems', ['system', 'holds', 'admin', 'others'], ['mfa', 'internetFacing', 'sharedLogin', 'crown', 'sso', 'backedUp', 'centralLogs']).filter((s) => s.holds || s.admin || s.others || s.mfa);
     p.systems = sys.map((s) => {
       if (v41 && s.mfa && !MFA_ENUM.includes(s.mfa)) p.warnings.push(`tables.systems "${s.system}": MFA value "${s.mfa}" is not one of ${MFA_ENUM.join('/')}; interpreted as text.`);
-      return { system: s.system, holds: s.holds, admin: s.admin, others: s.others, mfa: typeof s.mfa === 'string' ? s.mfa : '', mfaState: mfaState(typeof s.mfa === 'string' ? s.mfa : ''), internetFacing: tri(s.internetFacing), sharedLogin: tri(s.sharedLogin) };
+      return { system: s.system, holds: s.holds, admin: s.admin, others: s.others, mfa: typeof s.mfa === 'string' ? s.mfa : '', mfaState: mfaState(typeof s.mfa === 'string' ? s.mfa : ''), internetFacing: tri(s.internetFacing), sharedLogin: tri(s.sharedLogin), crown: tri(s.crown), sso: tri(s.sso), backedUp: tri(s.backedUp), centralLogs: tri(s.centralLogs) };
     });
     p.systems.forEach((s) => {
       const isWeb = /web|site|hosting/i.test(s.system), isMoney = /bank|payment|donation|payroll|accounting/i.test(s.system), exposed = s.internetFacing === true ? 1.3 : 1;
@@ -528,16 +831,26 @@ const Core = (() => {
       if (s.sharedLogin === true) addSignal(p, 'Systems table', `${s.system}: login is shared`, { credential: .5 }, { ACCESS: 1.5, IDENTITY: .5 });
     });
     review('Systems in use (rows with data)', p.systems.map((s) => `${s.system} — MFA: ${s.mfa || 'not recorded'} (${s.mfaState})${s.internetFacing === true ? ', internet-facing' : ''}${s.sharedLogin === true ? ', shared login' : ''}`), 'MFA gaps and single points of failure');
+    if (v42) p.systems.forEach((s) => {
+      if (s.crown === true && s.backedUp === false) addSignal(p, 'Systems table', `${s.system}: holds crown-jewel data and is not backed up`, { ransomware: .5 }, { BACKUP: 2, RESPONSE: .5 });
+      if (s.crown === true && s.centralLogs === false) addSignal(p, 'Systems table', `${s.system}: holds crown-jewel data and does not send logs to a central place`, {}, { LOGGING: 1.5 });
+      if (s.internetFacing === true && s.sso === false && s.mfaState !== 'on') addSignal(p, 'Systems table', `${s.system}: internet-facing, not behind single sign-on, and no confirmed second sign-in step`, { credential: .5 }, { IDENTITY: 1 });
+    });
     const withAdmin = p.systems.filter((s) => s.admin), soleAdmins = withAdmin.filter((s) => !s.others && /^[^,;/&]+$/.test(s.admin));
     if (soleAdmins.length >= 2 && soleAdmins.length === withAdmin.length && new Set(soleAdmins.map((s) => s.admin.toLowerCase())).size === 1) addSignal(p, 'Systems table', 'One person administers every recorded system with no one else able to log in', {}, { RESPONSE: 1.5, ACCESS: 1 });
     else soleAdmins.forEach((s) => addSignal(p, 'Systems table', `${s.system}: single administrator and no one else can log in`, {}, { RESPONSE: .5, ACCESS: .5 }));
-    p.vendors = rows('vendors', ['vendor', 'holds'], ['notice', 'holdsCrownJewels']).filter((x) => x.vendor).map((x) => ({ vendor: x.vendor, holds: x.holds, notice: typeof x.notice === 'string' ? x.notice : '', holdsCrownJewels: tri(x.holdsCrownJewels) }));
+    p.vendors = rows('vendors', ['vendor', 'holds'], ['notice', 'holdsCrownJewels', 'privileged', 'sso', 'assessedOn']).filter((x) => x.vendor).map((x) => { const okDate = typeof x.assessedOn === 'string' && DATE_RE.test(x.assessedOn) && Number.isFinite(Date.parse(x.assessedOn)); if (x.assessedOn && !okDate) p.warnings.push(`tables.vendors "${x.vendor}": assessedOn is not YYYY-MM-DD; treated as no assessment on file.`); return { vendor: x.vendor, holds: x.holds, notice: typeof x.notice === 'string' ? x.notice : '', holdsCrownJewels: tri(x.holdsCrownJewels), privileged: tri(x.privileged), sso: tri(x.sso), assessedOn: okDate ? x.assessedOn : '' }; });
     p.vendors.forEach((x) => {
       if (v41 && x.notice && !NOTICE_ENUM.includes(x.notice)) p.warnings.push(`tables.vendors "${x.vendor}": notice "${x.notice}" is not one of ${NOTICE_ENUM.join('/')}; interpreted as text.`);
       const ok = x.notice === 'contractual' || /^(yes|y|contract|guaranteed|within)/i.test(x.notice);
       if (!ok) addSignal(p, 'Vendors table', `${x.vendor}: breach notice ${x.notice ? `“${x.notice}”` : 'not recorded'}${x.holdsCrownJewels ? '; holds crown-jewel data' : ''}`, { supplychain: x.holdsCrownJewels ? 1 : .5 }, { VENDOR: x.holdsCrownJewels ? 2 : 1 });
     });
     review('Vendors', p.vendors.map((x) => `${x.vendor} (notice: ${x.notice || 'not recorded'}${x.holdsCrownJewels ? ', holds crown jewels' : ''})`), 'Supply-chain weighting');
+    if (v42) p.vendors.forEach((x) => {
+      if (x.privileged !== true) return;
+      if (!x.assessedOn) addSignal(p, 'Vendors table', `${x.vendor}: has privileged or remote access and no security assessment on file`, { supplychain: 1 }, { VENDOR: 1.5, ACCESS: .5 });
+      else if (Date.parse(x.assessedOn) < Date.now() - 730 * 864e5) addSignal(p, 'Vendors table', `${x.vendor}: has privileged or remote access and its security assessment is more than two years old`, { supplychain: .5 }, { VENDOR: 1 });
+    });
     const acc = rows('accounts', ['person', 'role'], ['email', 'money', 'admin', 'active', 'lastReviewed']).filter((a) => a.person || a.role);
     p.accounts.total = acc.length;
     const admins = acc.filter((a) => tri(a.admin) === true);
@@ -555,7 +868,7 @@ const Core = (() => {
     review('Accounts', p.accounts.total ? [`${p.accounts.total} people`, `${p.accounts.admins} full admin`, `${p.accounts.inactiveAdmins} inactive admin`, `admin + money: ${p.accounts.concentrated.length}`] : '', 'Access and payment focus areas');
 
     // Owner's own words and crown jewels
-    const corpus = [...Object.entries(p.narrative).filter(([k]) => k !== 'leastPreparedType'), ...Object.entries(p.wizardActorWhy).map(([k, v]) => [`${k} why`, v])].filter(([, v]) => v);
+    const corpus = [...Object.entries(p.narrative).filter(([k]) => !/Type$/.test(k)), ...Object.entries(p.wizardActorWhy).map(([k, v]) => [`${k} why`, v])].filter(([, v]) => v);
     TEXT_HINTS.forEach((h) => { const hits = corpus.filter(([, v]) => h.re.test(v.toLowerCase())); if (hits.length) addSignal(p, 'Owner’s own words', `${h.label} (${hits.map(([k]) => k).join(', ')})`, h.b, h.f); });
     p.crownJewels.forEach((a) => { const m = ASSET_MAP[ASSETS.indexOf(a)]; addSignal(p, 'Crown jewels', a, Object.fromEntries(m.b.map((g) => [g, 1])), Object.fromEntries(m.f.map((f) => [f, 1.5]))); });
 
@@ -574,6 +887,7 @@ const Core = (() => {
       'intake mission, owner, staff/volunteer counts, and engagement fields (not used for actor matching)',
       'intelligence recipients, capabilities, deliveries, products, and primary contact (CTI delivery preferences; contact details are not read or exported)',
       'system/vendor/account names, contacts, and notes fields (not exported)',
+      'per-control “who can confirm” role text and the owning-unit column (validated for length, then discarded)',
       'plan and engagement tracking fields'];
     if (p.dangerPop === 'Yes') p.warnings.push('Intake indicates a data leak could cause physical danger. The wizard recommends a specialized threat model; treat these results as supplementary.');
     return p;
@@ -771,11 +1085,11 @@ const Core = (() => {
     const mispSectorTerms = profile.sectors.flatMap((s) => profile.sectorMispTerms[s] || []);
     const sectorTerms = [...new Set([...NPO_TERMS, ...profile.sectors.flatMap((s) => SECTOR_TERMS[s] || []), ...mispSectorTerms])];
     const descSectorTerms = sectorTerms.filter((t) => !DESC_EXCLUDED.has(t));
-    const ct = countryTerms(profile);
+    const ct = countryTerms(profile), pt = countryTerms({ countries: profile.partnerCountries || [], countryMispNames: profile.partnerMispNames || {} });
     const { w, why, att } = behaviorWeights(profile);
     const wSum = Object.values(w).reduce((a, b) => a + b, 0);
     const exposed = new Map(profile.exposedTechniques.map((t) => [t.id, t]));
-    const exposedBase = new Map(); profile.exposedTechniques.forEach((t) => { const b = techBase(t.id); if (!exposedBase.has(b) || EXPOSURE_STATUS[t.status] > EXPOSURE_STATUS[exposedBase.get(b).status]) exposedBase.set(b, t); });
+    const exposedBase = new Map(); profile.exposedTechniques.forEach((t) => { const b = techBase(t.id); if (!exposedBase.has(b) || t.weight > exposedBase.get(b).weight) exposedBase.set(b, t); });
     const results = [];
     for (const a of index.actors) {
       const texts = { tgt: a.target.join(' | ').toLowerCase(), vic: a.victims.join(' | ').toLowerCase(), inc: a.incident.join(' | ').toLowerCase(), desc: a.description.toLowerCase() };
@@ -790,6 +1104,8 @@ const Core = (() => {
       if (gt.length) { geo = 20; ev.geo.push(`Suspected victims include: ${gt.join(', ')}`); }
       else if (matchTerms([texts.vic, texts.tgt], GLOBAL_TERMS).length) { geo = 8; ev.geo.push('Targeting described as global'); }
       else if (useDesc) { const gd = matchTerms([texts.desc], ct.terms); if (gd.length) { geo = 10; ev.geo.push(`Description mentions: ${gd.join(', ')}`); } }
+      // 4.2: partner, student, and exchange countries count at half weight, against victim fields only.
+      if (geo < 10 && pt.terms.length) { const ph = a.victims.find((x) => pt.exact.has(norm(x))), pm = ph ? [ph] : matchTerms([texts.vic], pt.terms); if (pm.length) { geo = 10; ev.geo.push(`Suspected victims include partner/student countries: ${pm.join(', ')}`); } }
       let bRaw = 0; const matchedGroups = [];
       if (wSum > 0) for (const [g, def] of Object.entries(BEHAVIORS)) {
         if (!w[g]) continue;
@@ -801,7 +1117,7 @@ const Core = (() => {
       let overlapPts = 0; const overlap = [];
       if (exposed.size && a.techniques.length) {
         const seen = new Set();
-        a.techniques.forEach((t) => { const hit = exposed.get(t.id) || exposedBase.get(techBase(t.id)); if (hit && !seen.has(hit.id)) { seen.add(hit.id); overlap.push({ id: hit.id, actorTechnique: t.id, status: hit.status }); overlapPts += 2 * EXPOSURE_STATUS[hit.status]; } });
+        a.techniques.forEach((t) => { const hit = exposed.get(t.id) || exposedBase.get(techBase(t.id)); if (hit && !seen.has(hit.id)) { seen.add(hit.id); overlap.push({ id: hit.id, actorTechnique: t.id, status: hit.status, weight: hit.weight }); overlapPts += 2 * hit.weight; } });
         overlapPts = Math.min(10, overlapPts);
         if (overlap.length) ev.techniques.push(`Uses ${overlap.length} technique(s) your assessment marks as exposed: ${overlap.map((o) => `${o.id} (${o.status})`).join(', ')}`);
       }
@@ -827,7 +1143,7 @@ const Core = (() => {
     profile.signals.forEach((sg) => Object.entries(sg.focus).forEach(([id, v]) => add(id, v, `${sg.source}: ${sg.text}`)));
     profile.exposedTechniques.forEach((t) => {
       const ids = TECHNIQUE_FOCUS[techBase(t.id)] || []; if (!ids.length) return;
-      const wgt = EXPOSURE_STATUS[t.status] * 0.8;
+      const wgt = t.weight * 0.8;
       ids.forEach((id) => { add(id, wgt, `Exposed in assessment: ${t.id}${techNames.get(t.id) ? ' ' + techNames.get(t.id) : ''} (${t.status}: ${t.sources.slice(0, 2).map((s) => s.source).join(', ')})`); addTech(id, t.id, t.status); });
     });
     scored.actors.forEach((a) => {
@@ -845,12 +1161,16 @@ const Core = (() => {
     if (ws.accident > 1) ['DATA', 'DEVICE', 'BACKUP'].forEach((id) => add(id, (ws.accident - 1) / 4 * 2, `Worksheet: ${WIZARD_ACTORS.accident} rated ${ws.accident}/5`));
     if (ws.aggrieved > 1) ['EXPOSURE', 'ACCESS'].forEach((id) => add(id, (ws.aggrieved - 1) / 4 * 1.5, `Worksheet: ${WIZARD_ACTORS.aggrieved} rated ${ws.aggrieved}/5`));
     if (ws.fraudster > 1) add('PAYMENT', (ws.fraudster - 1) / 4 * 2, `Worksheet: ${WIZARD_ACTORS.fraudster} rated ${ws.fraudster}/5`);
+    if (ws.ransomware > 1) ['BACKUP', 'RESPONSE'].forEach((id) => add(id, (ws.ransomware - 1) / 4 * 1.5, `Worksheet: ${WIZARD_ACTORS.ransomware} rated ${ws.ransomware}/5`));
+    if (ws.collector > 1) ['IDENTITY', 'LOGGING'].forEach((id) => add(id, (ws.collector - 1) / 4 * 1.5, `Worksheet: ${WIZARD_ACTORS.collector} rated ${ws.collector}/5`));
+    if (ws.activist > 1) ['WEB', 'AVAILABILITY', 'EXPOSURE'].forEach((id) => add(id, (ws.activist - 1) / 4 * 1.5, `Worksheet: ${WIZARD_ACTORS.activist} rated ${ws.activist}/5`));
+    const d3m = new Map((profile.d3fendPosture || []).map((e) => [e.technique, e]));
     const list = Object.values(f).filter((x) => x.weight > 0).sort((a, b) => b.weight - a.weight);
     const max = list.length ? list[0].weight : 1;
     return list.map((x) => {
       const def = FOCUS[x.id];
-      const controls = def.controls.map((c) => ({ id: c, label: (CONTROLS.find((k) => k.id === c) || {}).q || c, answer: profile.controls[c] || (profile.source === 'full' ? 'Not answered' : 'Unknown') }));
-      return { id: x.id, title: def.title, weight: round1(x.weight), priority: x.weight >= max * 0.6 ? 'High' : x.weight >= max * 0.3 ? 'Medium' : 'Low', d3fendTactics: def.d3fend, d3fendTechniques: def.d3t, process: def.process || '', cis: def.cis, nistCsf: def.csf, controls, tasks: def.tasks,
+      const controls = def.controls.filter((c) => !EXT_IDS.has(c) || profile.modelVersion === '4.2').map((c) => ({ id: c, label: (CONTROLS.find((k) => k.id === c) || {}).q || c, answer: profile.controls[c] || (profile.source === 'full' ? 'Not answered' : 'Unknown'), status: profile.controlStatus[c] || '', effectiveness: own(profile.controlEff, c) ? profile.controlEff[c] : null }));
+      return { id: x.id, title: def.title, weight: round1(x.weight), priority: x.weight >= max * 0.6 ? 'High' : x.weight >= max * 0.3 ? 'Medium' : 'Low', d3fendTactics: def.d3fend, d3fendTechniques: def.d3t, d3Status: def.d3t.map((t) => ({ technique: t, status: d3m.has(t) ? d3m.get(t).status : 'not assessed', controls: d3m.has(t) ? d3m.get(t).controls : [] })), process: def.process || '', cis: def.cis, nistCsf: def.csf, controls, tasks: def.tasks,
         drivers: [...x.drivers.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([r]) => r),
         techniques: [...x.techniques.values()].sort((a, b) => (b.exposure ? 1 : 0) - (a.exposure ? 1 : 0) || b.actors - a.actors).slice(0, 12) };
     });
@@ -878,7 +1198,9 @@ const Core = (() => {
       schema: RESULT_SCHEMA, appVersion: APP_VERSION, generated: new Date().toISOString(),
       disclaimer: 'Relevance screening based on public MISP Galaxy data. Not attribution and not evidence of targeting.',
       profile: { source: p.source, modelVersion: p.modelVersion, threatProfileUsed: p.threatProfileUsed, sectors: p.sectors, countries: p.countries, targetedAttention: p.targetedAttention, dangerPop: p.dangerPop, threatsReceived: p.threatsReceived, opposedTopics: p.opposedTopics,
-        attentionLevel: state.scored.attention, incidents: p.incidents, crownJewels: p.crownJewels, wizardActorScores: p.wizardActors, internetFacing: p.internetFacing, exposedTechniques: p.exposedTechniques,
+        attentionLevel: state.scored.attention, partnerCountries: p.partnerCountries, contextBands: p.contextBands, outageDays: p.outageDays,
+          controlPosture: Object.keys(p.controlStatus).map((id) => ({ control: id, answer: p.controls[id] || 'Not answered', status: p.controlStatus[id], effectiveness: p.controlEff[id] })), d3fendPosture: p.d3fendPosture, d3fendTactics: p.d3fendTactics,
+          incidents: p.incidents, crownJewels: p.crownJewels, wizardActorScores: p.wizardActors, internetFacing: p.internetFacing, exposedTechniques: p.exposedTechniques,
         riskPaths: p.paths.map(({ id, name, status, inherent, residual }) => ({ id, name, status, inherent, residual })), findings: p.signals.map(({ source, text }) => ({ source, text })), inputWarnings: p.warnings },
       settings: state.opts, datasets: state.index.datasets.map(({ fileName, name, type, category, version, count, sha256 }) => ({ fileName, name, type, category, version, count, sha256 })),
       behaviorWeights: state.scored.behaviorWeights,
@@ -953,6 +1275,8 @@ function initUI() {
       el('li', null, `Crown jewels: ${p.crownJewels.join('; ') || 'None marked'}`),
       el('li', null, `Risk paths: ${open.length} open, ${reduced.length} reduced, ${p.paths.length - open.length - reduced.length} closed${p.paths.length ? '' : ' (not available)'}`),
       p.exposedTechniques.length ? el('li', null, `Exposed ATT&CK techniques from the assessment: ${p.exposedTechniques.length}`) : null,
+      p.controlCounts ? el('li', null, `Controls: ${p.controlCounts['in-place']} in place, ${p.controlCounts.partial} partial, ${p.controlCounts.gap} gap, ${p.controlCounts.unknown} unknown, ${p.controlCounts.na} not applicable`) : null,
+      p.partnerCountries.length ? el('li', null, `Partner, student, and exchange countries: ${p.partnerCountries.length}`) : null,
       el('li', null, `Assessment findings feeding the analysis: ${p.signals.length}`),
       p.warnings.length ? el('li', null, el('strong', null, `${p.warnings.length} input warning(s)`), ' — see the extraction details below.') : null));
   }
@@ -1041,23 +1365,32 @@ function initUI() {
       card('Strong relevance', String(s.actors.filter((a) => a.relevance === 'Strong').length)),
       card('Profile', s.attention === 1 ? 'High attention' : s.attention ? 'Possible attention' : 'General', s.attention === 1 ? 'Mission, sector, intake, or wizard profile suggests targeted interest' : s.attention ? 'Targeted interest uncertain; weighted halfway' : 'Opportunistic crime weighted highest'),
       card('Assessment findings used', String(p.signals.length), `${p.warnings.length} input warning(s)`),
-      card('Exposed techniques', String(p.exposedTechniques.length), p.exposedTechniques.length ? `${s.actors.filter((a) => a.overlap.length).length} listed actor(s) use one or more` : 'Available with model 4.1 exports'),
+      ...(p.controlCounts ? [card('Control posture', `${p.controlCounts['in-place']} in place`, `${p.controlCounts.partial} partial · ${p.controlCounts.gap} gap · ${p.controlCounts.unknown} unknown`)] : []),
+      card('Exposed techniques', String(p.exposedTechniques.length), p.exposedTechniques.length ? `${s.actors.filter((a) => a.overlap.length).length} listed actor(s) use one or more` : 'Available with model 4.1 and later exports'),
       card('ATT&CK techniques loaded', String(idx.attackCount), idx.attackCount ? 'Technique-level mapping enabled' : 'Load mitre-attack-pattern.json and mitre-intrusion-set.json for technique mapping'));
     renderActors('');
+    const d3h = $('d3Coverage'); d3h.replaceChildren();
+    if (p.source === 'full' && p.d3fendTactics) {
+      const rows = Object.entries(p.d3fendTactics).map(([t, v]) => el('tr', null, el('td', null, t),
+        el('td', null, t === 'Deceive' ? 'Deliberately not assessed' : v.assessed ? `${v.inPlace + v.partial + v.gap + v.unknown} technique(s)` : 'No control asks about this tactic'),
+        ...['inPlace', 'partial', 'gap', 'unknown'].map((k) => el('td', null, v.assessed ? String(v[k]) : '—'))));
+      d3h.append(el('table', null, el('thead', null, el('tr', null, ...['D3FEND tactic', 'Assessed', 'In place', 'Partial', 'Gap', 'Unknown'].map((h) => el('th', { scope: 'col' }, h)))), el('tbody', null, rows)),
+        el('p', { class: 'small' }, 'Worst status among the wizard controls that name each technique. The tactic for each technique name is this tool’s judgment; confirm at d3fend.mitre.org.'));
+    } else d3h.append(el('p', { class: 'small' }, 'Tactic coverage is available for full assessment exports.'));
     const nm = $('nonMisp'); nm.replaceChildren();
     const src = Core.nonMispSources(p);
     nm.append(src.length ? el('ul', { class: 'compact' }, src.map((x) => el('li', null, el('strong', null, `${x.name} (${x.score}/5): `), x.note))) : el('p', { class: 'small' }, 'No worksheet actor ratings were available.'));
     const fl = $('focusList'); fl.replaceChildren();
     if (!state.focus.length) fl.append(el('p', null, 'No focus areas could be derived. Check that risk paths or matching actors are available.'));
     state.focus.forEach((f, i) => {
-      const ctl = f.controls.length ? el('ul', { class: 'compact' }, f.controls.map((c) => el('li', null, `${c.id} ${c.label} `, pill(c.answer, c.answer === 'Yes' ? 'done' : (c.answer === 'No' || c.answer === 'Not sure' || c.answer === 'Not answered') ? 'gap' : '')))) : el('p', { class: 'small' }, 'No matching wizard control.');
+      const ctl = f.controls.length ? el('ul', { class: 'compact' }, f.controls.map((c) => el('li', null, `${c.id} ${c.label} `, pill(c.answer + (c.status === 'partial' && c.effectiveness !== null ? ` · ${Math.round(c.effectiveness * 100)}% credited` : ''), c.status ? (c.status === 'in-place' ? 'done' : c.status === 'partial' ? 'medium' : c.status === 'na' ? '' : 'gap') : (c.answer === 'Yes' ? 'done' : (c.answer === 'No' || c.answer === 'Not sure' || c.answer === 'Not answered') ? 'gap' : ''))))) : el('p', { class: 'small' }, 'No matching wizard control.');
       fl.append(el('details', { open: i < 3 ? true : null },
         el('summary', null, `${i + 1}. ${f.title} `, pill(`${f.priority} priority`, f.priority.toLowerCase()), f.d3fendTactics.map((t) => pill('D3FEND ' + t))),
         el('div', { class: 'grid2' },
           el('div', null, el('h4', null, 'General tasks'), el('ul', { class: 'compact' }, f.tasks.map((t) => el('li', null, t))),
             el('h4', null, 'Why this ranks here'), el('ul', { class: 'compact' }, f.drivers.map((d) => el('li', null, d)))),
           el('div', null,
-            el('h4', null, 'D3FEND'), f.d3fendTechniques.length ? el('p', null, `${f.d3fendTactics.join(', ')}: ${f.d3fendTechniques.join('; ')}`) : el('p', { class: 'small' }, f.process),
+            el('h4', null, 'D3FEND'), f.d3fendTechniques.length ? (p.d3fendPosture.length ? el('div', null, el('p', null, `${f.d3fendTactics.join(', ')}:`), el('ul', { class: 'compact' }, f.d3Status.map((d) => el('li', null, d.technique + ' ', pill(d.status, d.status === 'in-place' ? 'done' : d.status === 'partial' ? 'medium' : d.status === 'not assessed' ? '' : 'gap'))))) : el('p', null, `${f.d3fendTactics.join(', ')}: ${f.d3fendTechniques.join('; ')}`)) : el('p', { class: 'small' }, f.process),
             el('h4', null, 'CIS Controls v8 safeguards (IG1 unless noted)'), el('ul', { class: 'compact' }, f.cis.map((c) => el('li', null, c))),
             el('h4', null, 'NIST CSF 2.0'), el('p', null, f.nistCsf.join(', ')),
             el('h4', null, 'Wizard controls and your answers'), ctl,
@@ -1065,8 +1398,9 @@ function initUI() {
     });
     const mn = $('methodNotes'); mn.replaceChildren();
     mn.append(el('ul', { class: 'compact' },
-      el('li', null, 'Score (0–100) = sector match (40; 20 if found only in description) + geography (20; 10 description, 8 global) + behavior similarity including ATT&CK overlap (25) + actor-type alignment (15).'),
-      el('li', null, 'Model 4.1: the threatProfile is validated and cross-checked against the responses. Its MISP sector terms and country names extend matching; its exposed techniques add up to 10 behavior points per actor (gap 2, exposed 1.5, unknown 1 per technique); its behavior weights replace the mapper’s finding-based weights at half weight; its attention level is used if higher than the mapper’s.'),
+      el('li', null, 'Score (0–100) = sector match (40; 20 if found only in description) + geography (20; 10 description, 8 global, 10 partner/student countries) + behavior similarity including ATT&CK overlap (25) + actor-type alignment (15).'),
+      el('li', null, 'Models 4.1 and 4.2: the threatProfile is validated and cross-checked against the responses. Its MISP sector terms and country names extend matching; its exposed techniques add up to 10 behavior points per actor (gap or observed 2; exposed 1.5; unknown 1; partial twice 1 minus the control’s credited effectiveness, or 1.2 when it does not come from a control; per technique); its behavior weights replace the mapper’s finding-based weights at half weight; its attention level is used if higher than the mapper’s.'),
+      el('li', null, 'Model 4.2 adds partial credit: a Partial answer earns its coverage band (under 50% = 0.25, 50 to 89% = 0.6, 90 to 99% = 0.9, none = 0.5), assumed evidence is discounted, and selected detail answers (DMARC policy, restore testing, offline copy, access-removal time, lock time) adjust the credit. Risk paths, control posture, and D3FEND status are computed from the responses; the threatProfile copies are only cross-checked.'),
       el('li', null, 'Behavior similarity also draws on prior incidents, open risk paths, and worksheet ratings above 1. Each contribution is listed in the extraction details.'),
       el('li', null, 'An actor is listed only if it meets the minimum score and has a sector match, or both a behavior and a geography match. Broad words (e.g., “education”) count only in MISP target fields, not descriptions.'),
       el('li', null, 'Records from different MISP clusters linked by “similar” relationships or sharing an exact name are merged (at most one record per cluster).'),

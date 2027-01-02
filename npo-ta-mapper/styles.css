@@ -66,3 +66,4 @@ body,main{background:#fff;color:#000}
 details{display:block}details>*{display:block}
 table{min-width:0;font-size:10pt}
 }
+  #d3Coverage table{min-width:520px}

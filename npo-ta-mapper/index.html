@@ -26,7 +26,7 @@
 
   <section class="panel no-print" aria-labelledby="s1H">
     <h2 id="s1H">1. Load the risk assessment</h2>
-    <p>Use <strong>Export full assessment JSON</strong> from the wizard (model version 4.1 recommended; 4.0 is also accepted). A <strong>CTI Architect JSON</strong> export is accepted with reduced accuracy.</p>
+    <p>Use <strong>Export full assessment JSON</strong> from the wizard (model version 4.2 recommended; 4.1 and 4.0 are also accepted). A <strong>CTI Architect JSON</strong> export is accepted with reduced accuracy.</p>
     <label class="button" for="assessmentFile">Choose assessment JSON</label>
     <input class="sr-only" id="assessmentFile" type="file" accept="application/json,.json">
     <div id="assessmentMsg" class="msg" role="status" aria-live="polite"></div>
@@ -85,7 +85,9 @@
     <div id="actorList"></div>
     <h3>Risk sources not represented in MISP actor data</h3>
     <div id="nonMisp"></div>
-    <h3>Recommended defensive focus areas</h3>
+    <h3>D3FEND tactic coverage</h3>
+      <div id="d3Coverage" class="table-wrap"></div>
+      <h3>Recommended defensive focus areas</h3>
     <p class="small">Ranked by combined weight from open risk paths, assessment findings, exposed ATT&amp;CK techniques, behaviors of the listed actors, and techniques those actors are documented to use. D3FEND technique names are a starting point; confirm details at <a id="d3fendLink" rel="noopener noreferrer" target="_blank">d3fend.mitre.org</a>.</p>
     <div id="focusList"></div>
     <h3>Method and limitations</h3>
